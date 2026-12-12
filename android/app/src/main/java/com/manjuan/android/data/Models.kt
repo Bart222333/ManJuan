@@ -27,10 +27,12 @@ data class Poem(
     val avatarUrl: String = ""
 )
 
-/** 推荐流里的诗意插画 */
+/** 推荐流里的带图名句卡片（含图名、名句、出处与原诗ID） */
 data class FeedIllustration(
     val imageUrl: String,
+    val info: String = "",
     val caption: String = "",
+    val source: String = "",
     val poemId: String = ""
 )
 

@@ -77,9 +77,19 @@ fun WenkuTab(
     var recIllustrations by remember {
         mutableStateOf(
             listOf(
-                FeedIllustration("https://defaultziyuan.gushiwen.cn/mingjuImg/B38A17D34E9DADE1208AE76C241F9F28.jpg"),
-                FeedIllustration("https://defaultziyuan.gushiwen.cn/mingjuImg/B38A17D34E9DADE17E6748E14D256ACF.jpg"),
-                FeedIllustration("https://defaultziyuan.gushiwen.cn/mingjuImg/B38A17D34E9DADE1B14DDF07BE464310.jpg")
+                FeedIllustration(
+                    imageUrl = "https://defaultziyuan.gushiwen.cn/mingjuImg/B38A17D34E9DADE17BBA96A2399E7D19.jpg",
+                    info = "唐棣 溪山烟艇图",
+                    caption = "溪边照影行，天在清溪底。",
+                    source = "辛弃疾《生查子·独游雨岩》",
+                    poemId = "fa704e3993c6"
+                ),
+                FeedIllustration(
+                    imageUrl = "https://defaultziyuan.gushiwen.cn/mingjuImg/B38A17D34E9DADE1208AE76C241F9F28.jpg",
+                    info = "古风诗意画",
+                    caption = "醉后不知天在水，满船清梦压星河。",
+                    source = "唐温如《题龙阳县青草湖》"
+                )
             )
         )
     }
@@ -604,25 +614,45 @@ private fun IllustrationFeedCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(pal.card)
-            .clickable(onClick = onClick)
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         NetworkImageOrFallback(
             url = art.imageUrl,
             fallbackText = "诗",
             fallbackBg = pal.accent.copy(alpha = 0.12f),
             fallbackFg = pal.accent,
-            modifier = Modifier.fillMaxWidth().height(210.dp),
+            modifier = Modifier.fillMaxWidth().height(215.dp),
             contentScale = ContentScale.Crop
         )
+        if (art.info.isNotBlank()) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = art.info,
+                fontSize = 12.sp,
+                color = pal.inkMuted.copy(alpha = 0.85f)
+            )
+        }
         if (art.caption.isNotBlank()) {
+            Spacer(Modifier.height(12.dp))
             Text(
                 text = art.caption,
                 fontFamily = fontFamily,
-                fontSize = 14.sp,
+                fontSize = 17.sp,
+                lineHeight = 26.sp,
                 color = pal.ink,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                modifier = Modifier.padding(horizontal = 20.dp)
             )
         }
+        if (art.source.isNotBlank()) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = art.source,
+                fontSize = 13.sp,
+                color = pal.inkMuted
+            )
+        }
+        Spacer(Modifier.height(16.dp))
     }
 }
 

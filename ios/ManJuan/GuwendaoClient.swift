@@ -52,9 +52,17 @@ final class GuwendaoClient {
     func fetchRecommendationsWithArt(page: Int = 1) async -> ([Poem], [FeedIllustration]) {
         let html = await fetchHTML("https://www.guwendao.net/default_\(page).aspx")
         let poems = parsePoemList(from: html)
-        let imgUrls = allMatches("(https://defaultziyuan\\.gushiwen\\.cn/mingjuImg/[A-Za-z0-9]+\\.jpg)", in: html).map { $0[1] }
-        var seen = Set<String>()
-        let arts = imgUrls.filter { seen.insert($0).inserted }.map { FeedIllustration(imageUrl: $0) }
+        let blocks = html.components(separatedBy: "<div class=\"contImg\">").dropFirst()
+        var arts: [FeedIllustration] = []
+        for b in blocks {
+            let imgUrl = firstMatch("src=\"([^\"]*mingjuImg[^\"]*)\"", in: b)
+            guard !imgUrl.isEmpty else { continue }
+            let info = stripTags(firstMatch("<div class=\"info\">(.*?)</div>", in: b))
+            let cap = stripTags(firstMatch("<div class=\"jucount\">(.*?)</div>", in: b))
+            let source = stripTags(firstMatch("<div class=\"sourceimg\">(.*?)</div>", in: b))
+            let pid = firstMatch("shiwenv_([a-zA-Z0-9]+)\\.aspx", in: b)
+            arts.append(FeedIllustration(imageUrl: imgUrl, info: info, caption: cap, source: source, poemId: pid))
+        }
         return (poems, arts)
     }
 

@@ -149,8 +149,13 @@ struct WenkuTabView: View {
 
     @State private var recPoems: [Poem] = ManJuanDatabase.shared.getPoems(limit: 40)
     @State private var recArts: [FeedIllustration] = [
-        FeedIllustration(imageUrl: "https://defaultziyuan.gushiwen.cn/mingjuImg/B38A17D34E9DADE1208AE76C241F9F28.jpg"),
-        FeedIllustration(imageUrl: "https://defaultziyuan.gushiwen.cn/mingjuImg/B38A17D34E9DADE17E6748E14D256ACF.jpg")
+        FeedIllustration(
+            imageUrl: "https://defaultziyuan.gushiwen.cn/mingjuImg/B38A17D34E9DADE17BBA96A2399E7D19.jpg",
+            info: "唐棣 溪山烟艇图",
+            caption: "溪边照影行，天在清溪底。",
+            source: "辛弃疾《生查子·独游雨岩》",
+            poemId: "fa704e3993c6"
+        )
     ]
     @State private var onlineResults: [Poem] = []
     @State private var ziciList: [Zici] = ManJuanDatabase.shared.getZiciList()
@@ -264,12 +269,31 @@ struct WenkuTabView: View {
                                 poemCard(p, pal: pal)
                                 if (idx + 1) % 2 == 0, !recArts.isEmpty {
                                     let art = recArts[((idx + 1) / 2 - 1) % recArts.count]
-                                    AsyncImage(url: URL(string: art.imageUrl)) { phase in
-                                        if case .success(let image) = phase {
-                                            image.resizable().scaledToFill()
-                                                .frame(height: 200).clipped().cornerRadius(16)
+                                    VStack(spacing: 10) {
+                                        AsyncImage(url: URL(string: art.imageUrl)) { phase in
+                                            if case .success(let image) = phase {
+                                                image.resizable().scaledToFill()
+                                                    .frame(height: 205).clipped()
+                                            }
+                                        }
+                                        if !art.info.isEmpty {
+                                            Text(art.info).font(.caption).foregroundColor(pal.inkMuted)
+                                        }
+                                        if !art.caption.isEmpty {
+                                            Text(art.caption)
+                                                .font(settings.font.swiftUIFont(size: 17))
+                                                .foregroundColor(pal.ink)
+                                                .multilineTextAlignment(.center)
+                                                .padding(.horizontal, 18)
+                                        }
+                                        if !art.source.isEmpty {
+                                            Text(art.source).font(.caption).foregroundColor(pal.inkMuted)
                                         }
                                     }
+                                    .padding(.bottom, 16)
+                                    .background(pal.card)
+                                    .cornerRadius(16)
+                                    .onTapGesture { if !art.poemId.isEmpty { onOpenPoem(art.poemId) } }
                                 }
                             }
                         }.padding(.horizontal, 14).padding(.vertical, 12)

@@ -48,17 +48,26 @@ class GuwendaoClient {
         val illustrations = mutableListOf<FeedIllustration>()
 
         doc.select("div.sons").forEach { card ->
-            val link = card.selectFirst("a[href^=/shiwenv_]")
-            if (link == null) {
-                val imgUrl = card.select("img[src*=mingjuImg]").firstOrNull()?.attr("src").orEmpty()
+            val contImg = card.selectFirst("div.contImg")
+            if (contImg != null) {
+                val imgUrl = contImg.selectFirst("img")?.attr("src").orEmpty()
+                val info = contImg.selectFirst("div.info")?.text()?.trim().orEmpty()
+                val cap = contImg.selectFirst("div.jucount")?.text()?.trim().orEmpty()
+                val srcEl = contImg.selectFirst("div.sourceimg a")
+                val source = srcEl?.text()?.trim().orEmpty()
+                val pid = Regex("shiwenv_([a-zA-Z0-9]+)\\.aspx").find(srcEl?.attr("href").orEmpty())?.groupValues?.get(1).orEmpty()
                 if (imgUrl.isNotBlank()) {
-                    val mjLink = card.selectFirst("a[href*=/shiwenv_]")?.attr("href").orEmpty()
-                    val pid = Regex("shiwenv_([a-zA-Z0-9]+)\\.aspx").find(mjLink)?.groupValues?.get(1).orEmpty()
-                    val cap = card.selectFirst("a[href*=/mingju/]")?.text()?.trim().orEmpty()
-                    illustrations += FeedIllustration(imageUrl = imgUrl, caption = cap, poemId = pid)
+                    illustrations += FeedIllustration(
+                        imageUrl = imgUrl,
+                        info = info,
+                        caption = cap,
+                        source = source,
+                        poemId = pid
+                    )
                 }
                 return@forEach
             }
+            val link = card.selectFirst("a[href^=/shiwenv_]") ?: return@forEach
             val id = Regex("shiwenv_([a-zA-Z0-9]+)\\.aspx").find(link.attr("href"))?.groupValues?.get(1) ?: return@forEach
             val title = link.text().trim()
             val sourceLinks = card.select("p.source a")

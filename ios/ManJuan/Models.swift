@@ -23,6 +23,16 @@ struct Poem: Identifiable, Hashable {
     var audioUrl: String = ""
     var appreciationAudioUrl: String = ""
     var isFullFetched: Bool = false
+    var avatarUrl: String = ""
+}
+
+struct FeedIllustration: Identifiable, Hashable {
+    var id: String { imageUrl }
+    let imageUrl: String
+    var info: String = ""
+    var caption: String = ""
+    var source: String = ""
+    var poemId: String = ""
 }
 
 struct Mingju: Identifiable, Hashable {
@@ -39,7 +49,6 @@ struct Author: Identifiable, Hashable {
     let name: String
     let dynasty: String
     var bio: String = ""
-    var isFullFetched: Bool = false
     var avatarUrl: String = ""
     var poemCount: Int = 0
     var isFullFetched: Bool = false

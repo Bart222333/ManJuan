@@ -139,8 +139,8 @@ fun WenkuTab(
         db.getAuthors(dynasty = if (searchQuery.isNotBlank()) null else selectedDynasty, query = searchQuery)
     }
 
-    // 推荐流里穿插的常识/古汉语字词米字格卡片数据
-    val feedZiciCards = remember {
+    // 推荐流里穿插的常识/古汉语字词米字格卡片数据（支持首屏随机与每次刷新洗牌）
+    var feedZiciCards by remember {
         val defaults = listOf(
             Zici("鞠旅", "jū lǚ", "1. 向军队宣示出征命令，即进行誓师活动。《诗·小雅·采芑》：“陈师鞠旅。”"),
             Zici("寥落", "liáo luò", "1. 稀少；冷落寂寞。元稹《行宫》：“寥落古行宫，宫花寂寞红。”"),
@@ -149,10 +149,20 @@ fun WenkuTab(
             Zici("青衫", "qīng shān", "1. 古代低品级文官的官服，亦指书生穿的青色衣衫。白居易《琵琶行》：“江州司马青衫湿。”"),
             Zici("金柝", "jīn tuò", "1. 古代军队中夜间报更巡逻所敲击的铜制器具。《木兰诗》：“朔气传金柝，寒光照铁衣。”"),
             Zici("踟蹰", "chí chú", "1. 心里迟疑，要走不走的样子。汉乐府《陌上桑》：“使君从南来，五马立踟蹰。”"),
-            Zici("氤氲", "yīn yūn", "1. 形容烟气、云雾或香气浓郁弥漫、回旋交织之状。")
+            Zici("氤氲", "yīn yūn", "1. 形容烟气、云雾或香气浓郁弥漫、回旋交织之状。"),
+            Zici("白蘋", "bái pín", "1. 一种水生蕨类植物，夏秋开小白花，古诗中常寄托秋思离愁。"),
+            Zici("婵娟", "chán juān", "1. 形容姿态曼妙美好；古诗词中也常借指明月。苏轼《水调歌头》：“但愿人长久，千里共婵娟。”"),
+            Zici("桂棹", "guì zhào", "1. 桂木制成的船桨。苏轼《赤壁赋》：“桂棹兮兰桨，击空明兮溯流光。”"),
+            Zici("青鸟", "qīng niǎo", "1. 神话中为西王母传递消息的神鸟，后世诗词常喻指传信使者。李商隐：“蓬山此去无多路，青鸟殷勤为探看。”"),
+            Zici("折柳", "zhé liǔ", "1. 古代送别风俗，“柳”与“留”谐音，折柳相赠以表挽留与惜别之情。"),
+            Zici("鸿雁", "hóng yàn", "1. 大雁，古代常借指书信与思乡之情。王湾：“乡书何处达？归雁洛阳边。”"),
+            Zici("玉壶", "yù hú", "1. 玉制的酒壶，常喻指高洁清白的情操。王昌龄：“一片冰心在玉壶。”"),
+            Zici("游冶", "yóu yě", "1. 古代指外出游玩、踏青寻乐。"),
+            Zici("顷者", "qǐng zhě", "1. 近日、近来、不久以前。常见于古代书信与史传文言。"),
+            Zici("沧桑", "cāng sāng", "1. 沧海桑田的简称，比喻世事变迁巨大，人世无常。")
         )
-        val dbZici = db.getZiciList(limit = 20).filter { it.pinyin.isNotBlank() && it.term.length in 1..4 }
-        (defaults + dbZici).distinctBy { it.term }
+        val dbZici = db.getZiciList(limit = 30).filter { it.pinyin.isNotBlank() && it.term.length in 1..4 }
+        mutableStateOf((defaults + dbZici).distinctBy { it.term }.shuffled())
     }
     // 字词
     var ziciList by remember { mutableStateOf(db.getZiciList()) }
@@ -318,7 +328,8 @@ fun WenkuTab(
                                         } else {
                                             recPoems = db.getPoems(limit = 40).shuffled()
                                         }
-                                        if (arts.isNotEmpty()) recIllustrations = arts
+                                        if (arts.isNotEmpty()) recIllustrations = arts.shuffled()
+                                        feedZiciCards = feedZiciCards.shuffled()
                                         refreshingRec = false
                                     }
                                 }

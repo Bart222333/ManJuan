@@ -139,14 +139,22 @@ struct WenkuTabView: View {
     private let collections = ["全部", "唐诗三百首", "宋词三百首", "小学必背", "初中必背", "高中必背", "诗经", "楚辞", "乐府"]
     private let mjThemes = ["精选", "抒情", "四季", "山水", "励志", "哲理"]
     private let bookCats = ["全部", "经部", "史部", "子部", "集部"]
-    private let feedZiciDefaults: [Zici] = [
+    @State private var feedZiciCards: [Zici] = [
         Zici(term: "鞠旅", pinyin: "jū lǚ", definition: "1. 向军队宣示出征命令，即进行誓师活动。《诗·小雅·采芑》：“陈师鞠旅。”"),
         Zici(term: "寥落", pinyin: "liáo luò", definition: "1. 稀少；冷落寂寞。元稹《行宫》：“寥落古行宫，宫花寂寞红。”"),
         Zici(term: "须臾", pinyin: "xū yú", definition: "1. 片刻，极短的时间。《荀子·劝学》：“吾尝终日而思矣，不如须臾之所学也。”"),
+        Zici(term: "逡巡", pinyin: "qūn xún", definition: "1. 有所顾虑而徘徊不前，或后退、迟疑之状。"),
         Zici(term: "青衫", pinyin: "qīng shān", definition: "1. 古代低品级文官的官服，亦指书生穿的青色衣衫。白居易《琵琶行》：“江州司马青衫湿。”"),
         Zici(term: "金柝", pinyin: "jīn tuò", definition: "1. 古代军队中夜间报更巡逻所敲击的铜制器具。《木兰诗》：“朔气传金柝，寒光照铁衣。”"),
-        Zici(term: "踟蹰", pinyin: "chí chú", definition: "1. 心里迟疑，要走不走的样子。汉乐府《陌上桑》：“使君从南来，五马立踟蹰。”")
-    ]
+        Zici(term: "踟蹰", pinyin: "chí chú", definition: "1. 心里迟疑，要走不走的样子。汉乐府《陌上桑》：“使君从南来，五马立踟蹰。”"),
+        Zici(term: "氤氲", pinyin: "yīn yūn", definition: "1. 形容烟气、云雾或香气浓郁弥漫、回旋交织之状。"),
+        Zici(term: "婵娟", pinyin: "chán juān", definition: "1. 形容姿态曼妙美好；古诗词中也常借指明月。苏轼：“但愿人长久，千里共婵娟。”"),
+        Zici(term: "桂棹", pinyin: "guì zhào", definition: "1. 桂木制成的船桨。苏轼《赤壁赋》：“桂棹兮兰桨，击空明兮溯流光。”"),
+        Zici(term: "青鸟", pinyin: "qīng niǎo", definition: "1. 神话中为西王母传递消息的神鸟，后世诗词常喻指传信使者。"),
+        Zici(term: "折柳", pinyin: "zhé liǔ", definition: "1. 古代送别风俗，“柳”与“留”谐音，折柳相赠以表挽留与惜别之情。"),
+        Zici(term: "玉壶", pinyin: "yù hú", definition: "1. 玉制的酒壶，常喻指高洁清白的情操。王昌龄：“一片冰心在玉壶。”"),
+        Zici(term: "沧桑", pinyin: "cāng sāng", definition: "1. 沧海桑田的简称，比喻世事变迁巨大，人世无常。")
+    ].shuffled()
 
     @State private var channel = "推荐"
     @State private var searchText = ""
@@ -267,7 +275,8 @@ struct WenkuTabView: View {
                                             live.forEach { if ManJuanDatabase.shared.getPoemById($0.id) == nil { ManJuanDatabase.shared.upsertPoem($0) } }
                                             recPoems = live
                                         }
-                                        if !arts.isEmpty { recArts = arts }
+                                        if !arts.isEmpty { recArts = arts.shuffled() }
+                                        feedZiciCards.shuffle()
                                         isLoading = false
                                     }
                                 }
@@ -332,7 +341,7 @@ struct WenkuTabView: View {
                                     .cornerRadius(16)
                                     .onTapGesture { if !art.poemId.isEmpty { onOpenPoem(art.poemId) } }
 
-                                    let zc = feedZiciDefaults[artIdx % feedZiciDefaults.count]
+                                    let zc = feedZiciCards[artIdx % feedZiciCards.count]
                                     ziciMiZiGeCard(zc, pal: pal)
                                 }
                             }

@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,17 +18,21 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -134,6 +139,21 @@ fun WenkuTab(
         db.getAuthors(dynasty = if (searchQuery.isNotBlank()) null else selectedDynasty, query = searchQuery)
     }
 
+    // 推荐流里穿插的常识/古汉语字词米字格卡片数据
+    val feedZiciCards = remember {
+        val defaults = listOf(
+            Zici("鞠旅", "jū lǚ", "1. 向军队宣示出征命令，即进行誓师活动。《诗·小雅·采芑》：“陈师鞠旅。”"),
+            Zici("寥落", "liáo luò", "1. 稀少；冷落寂寞。元稹《行宫》：“寥落古行宫，宫花寂寞红。”"),
+            Zici("须臾", "xū yú", "1. 片刻，极短的时间。《荀子·劝学》：“吾尝终日而思矣，不如须臾之所学也。”"),
+            Zici("逡巡", "qūn xún", "1. 有所顾虑而徘徊不前，或后退、迟疑之状。"),
+            Zici("青衫", "qīng shān", "1. 古代低品级文官的官服，亦指书生穿的青色衣衫。白居易《琵琶行》：“江州司马青衫湿。”"),
+            Zici("金柝", "jīn tuò", "1. 古代军队中夜间报更巡逻所敲击的铜制器具。《木兰诗》：“朔气传金柝，寒光照铁衣。”"),
+            Zici("踟蹰", "chí chú", "1. 心里迟疑，要走不走的样子。汉乐府《陌上桑》：“使君从南来，五马立踟蹰。”"),
+            Zici("氤氲", "yīn yūn", "1. 形容烟气、云雾或香气浓郁弥漫、回旋交织之状。")
+        )
+        val dbZici = db.getZiciList(limit = 20).filter { it.pinyin.isNotBlank() && it.term.length in 1..4 }
+        (defaults + dbZici).distinctBy { it.term }
+    }
     // 字词
     var ziciList by remember { mutableStateOf(db.getZiciList()) }
     var ziciSearching by remember { mutableStateOf(false) }
@@ -334,12 +354,46 @@ fun WenkuTab(
                                 }
                             )
                         }
-                        // 每 2 首诗文穿插一张古风诗意插画卡片（参照官方视觉节奏）
+                        // 节奏复刻原作：每 2 首诗文穿插 1 张带图名句卡片，随后穿插 1 张米字格常识注解卡片
                         if ((idx + 1) % 2 == 0 && recIllustrations.isNotEmpty()) {
-                            val art = recIllustrations[((idx + 1) / 2 - 1) % recIllustrations.size]
+                            val artIdx = (idx + 1) / 2 - 1
+                            val art = recIllustrations[artIdx % recIllustrations.size]
                             item(key = "art_${idx}") {
-                                IllustrationFeedCard(art, pal, fontFamily) {
-                                    if (art.poemId.isNotBlank()) onOpenPoem(art.poemId)
+                                IllustrationFeedCard(
+                                    art = art,
+                                    pal = pal,
+                                    fontFamily = fontFamily,
+                                    db = db,
+                                    onClick = { if (art.poemId.isNotBlank()) onOpenPoem(art.poemId) },
+                                    onShare = {
+                                        scope.launch {
+                                            val ok = withContext(Dispatchers.IO) {
+                                                val bmp = ShareCardRenderer.renderShareCard(
+                                                    context,
+                                                    art.info.ifBlank { "名句赏析" },
+                                                    art.source,
+                                                    art.caption,
+                                                    settings.paper,
+                                                    settings.font,
+                                                    settings.darkMode
+                                                )
+                                                val saved = ShareCardRenderer.saveBitmapToGallery(context, bmp, "漫卷名句_${System.currentTimeMillis()}")
+                                                bmp.recycle()
+                                                saved
+                                            }
+                                            Toast.makeText(context, if (ok) "分享签已存相册" else "保存失败", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                )
+                            }
+                            if (feedZiciCards.isNotEmpty()) {
+                                val zc = feedZiciCards[artIdx % feedZiciCards.size]
+                                item(key = "zici_card_${idx}") {
+                                    ZiciMiZiGeFeedCard(zc, pal, fontFamily) {
+                                        selectedChannel = "字词"
+                                        searchQuery = zc.term
+                                        ziciList = listOf(zc) + db.getZiciList(zc.term).filter { it.term != zc.term }
+                                    }
                                 }
                             }
                         }
@@ -607,8 +661,11 @@ private fun IllustrationFeedCard(
     art: FeedIllustration,
     pal: ManJuanPalette,
     fontFamily: FontFamily,
-    onClick: () -> Unit
+    db: ManJuanDatabase? = null,
+    onClick: () -> Unit,
+    onShare: (() -> Unit)? = null
 ) {
+    var isFav by remember(art.imageUrl) { mutableStateOf(db?.isFavorite("mingju", art.caption) == true) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -626,33 +683,157 @@ private fun IllustrationFeedCard(
             contentScale = ContentScale.Crop
         )
         if (art.info.isNotBlank()) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
                 text = art.info,
-                fontSize = 12.sp,
-                color = pal.inkMuted.copy(alpha = 0.85f)
+                fontSize = 11.sp,
+                color = pal.inkMuted.copy(alpha = 0.58f)
             )
         }
         if (art.caption.isNotBlank()) {
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(18.dp))
             Text(
                 text = art.caption,
                 fontFamily = fontFamily,
                 fontSize = 17.sp,
-                lineHeight = 26.sp,
+                lineHeight = 27.sp,
                 color = pal.ink,
-                modifier = Modifier.padding(horizontal = 20.dp)
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 22.dp)
             )
         }
         if (art.source.isNotBlank()) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(14.dp))
             Text(
                 text = art.source,
-                fontSize = 13.sp,
-                color = pal.inkMuted
+                fontSize = 12.5.sp,
+                color = pal.inkMuted.copy(alpha = 0.85f)
             )
         }
         Spacer(Modifier.height(16.dp))
+        HorizontalDivider(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            color = pal.cardBorder.copy(alpha = 0.6f),
+            thickness = 0.5.dp
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                contentDescription = "收藏",
+                tint = if (isFav) pal.sealRed else pal.inkMuted.copy(alpha = 0.75f),
+                modifier = Modifier.size(19.dp).clickable {
+                    if (db != null && art.caption.isNotBlank()) {
+                        isFav = db.toggleFavorite(
+                            itemType = "mingju",
+                            itemId = art.caption,
+                            title = art.caption,
+                            subtitle = art.source
+                        )
+                    }
+                }
+            )
+            Spacer(Modifier.width(24.dp))
+            Icon(
+                imageVector = Icons.Default.AddBox,
+                contentDescription = "加入诗单",
+                tint = pal.inkMuted.copy(alpha = 0.75f),
+                modifier = Modifier.size(19.dp).clickable(onClick = onClick)
+            )
+            Spacer(Modifier.weight(1f))
+            if (onShare != null) {
+                Icon(
+                    imageVector = Icons.Default.Share,
+                    contentDescription = "制签分享",
+                    tint = pal.inkMuted.copy(alpha = 0.75f),
+                    modifier = Modifier.size(18.dp).clickable(onClick = onShare)
+                )
+            }
+        }
+    }
+}
+
+/** 穿插在推荐流里的「古汉语字词 / 常识注解」米字格卡片（参照原作《鞠旅》样式） */
+@Composable
+private fun ZiciMiZiGeFeedCard(
+    zici: Zici,
+    pal: ManJuanPalette,
+    fontFamily: FontFamily,
+    onClick: () -> Unit
+) {
+    val chars = remember(zici.term) { zici.term.toList() }
+    val pinyins = remember(zici.pinyin) {
+        zici.pinyin.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    }
+    val gridColor = pal.sealRed.copy(alpha = 0.35f)
+    val dashColor = pal.sealRed.copy(alpha = 0.22f)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(pal.card)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // 顶部居中：拼音 + 朱红米字格汉字
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            chars.forEachIndexed { idx, ch ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = pinyins.getOrElse(idx) { "" },
+                        fontSize = 12.sp,
+                        color = pal.inkMuted
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Box(
+                        modifier = Modifier.size(44.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val w = size.width
+                            val h = size.height
+                            val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 5f), 0f)
+                            // 外框
+                            drawRect(
+                                color = gridColor,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.6f)
+                            )
+                            // 十字虚线
+                            drawLine(dashColor, Offset(w / 2f, 0f), Offset(w / 2f, h), strokeWidth = 1.1f, pathEffect = dash)
+                            drawLine(dashColor, Offset(0f, h / 2f), Offset(w, h / 2f), strokeWidth = 1.1f, pathEffect = dash)
+                            // 米字对角虚线
+                            drawLine(dashColor, Offset(0f, 0f), Offset(w, h), strokeWidth = 1f, pathEffect = dash)
+                            drawLine(dashColor, Offset(w, 0f), Offset(0f, h), strokeWidth = 1f, pathEffect = dash)
+                        }
+                        Text(
+                            text = ch.toString(),
+                            fontFamily = fontFamily,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = pal.ink
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(18.dp))
+
+        Text(
+            text = zici.definition,
+            fontFamily = fontFamily,
+            fontSize = 15.sp,
+            lineHeight = 25.sp,
+            color = pal.ink,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
@@ -839,7 +1020,7 @@ private fun PoemListCard(
                     }
                 )
                 Icon(
-                    imageVector = Icons.Default.VolumeUp,
+                    imageVector = Icons.AutoMirrored.Filled.VolumeUp,
                     contentDescription = "朗读",
                     tint = pal.inkMuted,
                     modifier = Modifier.size(20.dp).clickable(onClick = onPlay)

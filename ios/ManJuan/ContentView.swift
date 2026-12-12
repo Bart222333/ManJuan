@@ -139,6 +139,14 @@ struct WenkuTabView: View {
     private let collections = ["全部", "唐诗三百首", "宋词三百首", "小学必背", "初中必背", "高中必背", "诗经", "楚辞", "乐府"]
     private let mjThemes = ["精选", "抒情", "四季", "山水", "励志", "哲理"]
     private let bookCats = ["全部", "经部", "史部", "子部", "集部"]
+    private let feedZiciDefaults: [Zici] = [
+        Zici(term: "鞠旅", pinyin: "jū lǚ", definition: "1. 向军队宣示出征命令，即进行誓师活动。《诗·小雅·采芑》：“陈师鞠旅。”"),
+        Zici(term: "寥落", pinyin: "liáo luò", definition: "1. 稀少；冷落寂寞。元稹《行宫》：“寥落古行宫，宫花寂寞红。”"),
+        Zici(term: "须臾", pinyin: "xū yú", definition: "1. 片刻，极短的时间。《荀子·劝学》：“吾尝终日而思矣，不如须臾之所学也。”"),
+        Zici(term: "青衫", pinyin: "qīng shān", definition: "1. 古代低品级文官的官服，亦指书生穿的青色衣衫。白居易《琵琶行》：“江州司马青衫湿。”"),
+        Zici(term: "金柝", pinyin: "jīn tuò", definition: "1. 古代军队中夜间报更巡逻所敲击的铜制器具。《木兰诗》：“朔气传金柝，寒光照铁衣。”"),
+        Zici(term: "踟蹰", pinyin: "chí chú", definition: "1. 心里迟疑，要走不走的样子。汉乐府《陌上桑》：“使君从南来，五马立踟蹰。”")
+    ]
 
     @State private var channel = "推荐"
     @State private var searchText = ""
@@ -268,32 +276,64 @@ struct WenkuTabView: View {
                             ForEach(Array(recPoems.enumerated()), id: \.element.id) { idx, p in
                                 poemCard(p, pal: pal)
                                 if (idx + 1) % 2 == 0, !recArts.isEmpty {
-                                    let art = recArts[((idx + 1) / 2 - 1) % recArts.count]
-                                    VStack(spacing: 10) {
+                                    let artIdx = (idx + 1) / 2 - 1
+                                    let art = recArts[artIdx % recArts.count]
+                                    VStack(spacing: 0) {
                                         AsyncImage(url: URL(string: art.imageUrl)) { phase in
                                             if case .success(let image) = phase {
                                                 image.resizable().scaledToFill()
-                                                    .frame(height: 205).clipped()
+                                                    .frame(height: 210).clipped()
                                             }
                                         }
                                         if !art.info.isEmpty {
-                                            Text(art.info).font(.caption).foregroundColor(pal.inkMuted)
+                                            Text(art.info)
+                                                .font(.system(size: 11))
+                                                .foregroundColor(pal.inkMuted.opacity(0.58))
+                                                .padding(.top, 8)
                                         }
                                         if !art.caption.isEmpty {
                                             Text(art.caption)
                                                 .font(settings.font.swiftUIFont(size: 17))
                                                 .foregroundColor(pal.ink)
                                                 .multilineTextAlignment(.center)
-                                                .padding(.horizontal, 18)
+                                                .lineSpacing(6)
+                                                .padding(.horizontal, 22)
+                                                .padding(.top, 16)
                                         }
                                         if !art.source.isEmpty {
-                                            Text(art.source).font(.caption).foregroundColor(pal.inkMuted)
+                                            Text(art.source)
+                                                .font(.system(size: 12.5))
+                                                .foregroundColor(pal.inkMuted.opacity(0.85))
+                                                .padding(.top, 12)
                                         }
+                                        Divider().background(pal.cardBorder).padding(.horizontal, 16).padding(.top, 16)
+                                        HStack(spacing: 24) {
+                                            Image(systemName: "heart").foregroundColor(pal.inkMuted.opacity(0.75))
+                                            Image(systemName: "plus.square").foregroundColor(pal.inkMuted.opacity(0.75))
+                                            Spacer()
+                                            Button {
+                                                ShareCardRenderer.renderAndSave(
+                                                    title: art.info.isEmpty ? "名句赏析" : art.info,
+                                                    subtitle: art.source,
+                                                    body: art.caption,
+                                                    paper: settings.paper,
+                                                    font: settings.font,
+                                                    darkMode: settings.darkMode
+                                                )
+                                            } label: {
+                                                Image(systemName: "arrowshape.turn.up.right").foregroundColor(pal.inkMuted.opacity(0.75))
+                                            }
+                                        }
+                                        .font(.system(size: 15))
+                                        .padding(.horizontal, 18)
+                                        .padding(.vertical, 12)
                                     }
-                                    .padding(.bottom, 16)
                                     .background(pal.card)
                                     .cornerRadius(16)
                                     .onTapGesture { if !art.poemId.isEmpty { onOpenPoem(art.poemId) } }
+
+                                    let zc = feedZiciDefaults[artIdx % feedZiciDefaults.count]
+                                    ziciMiZiGeCard(zc, pal: pal)
                                 }
                             }
                         }.padding(.horizontal, 14).padding(.vertical, 12)
@@ -443,6 +483,46 @@ struct WenkuTabView: View {
                 }
             }
         }
+    }
+
+    private func ziciMiZiGeCard(_ zc: Zici, pal: ManJuanPalette) -> some View {
+        let chars = Array(zc.term)
+        let pys = zc.pinyin.split(separator: " ").map(String.init)
+        return VStack(spacing: 16) {
+            HStack(spacing: 18) {
+                ForEach(Array(chars.enumerated()), id: \.offset) { idx, ch in
+                    VStack(spacing: 6) {
+                        Text(idx < pys.count ? pys[idx] : "")
+                            .font(.system(size: 12))
+                            .foregroundColor(pal.inkMuted)
+                        ZStack {
+                            Rectangle()
+                                .stroke(pal.sealRed.opacity(0.35), lineWidth: 1)
+                            Path { p in
+                                p.move(to: CGPoint(x: 22, y: 0)); p.addLine(to: CGPoint(x: 22, y: 44))
+                                p.move(to: CGPoint(x: 0, y: 22)); p.addLine(to: CGPoint(x: 44, y: 22))
+                                p.move(to: CGPoint(x: 0, y: 0)); p.addLine(to: CGPoint(x: 44, y: 44))
+                                p.move(to: CGPoint(x: 44, y: 0)); p.addLine(to: CGPoint(x: 0, y: 44))
+                            }
+                            .stroke(pal.sealRed.opacity(0.20), style: StrokeStyle(lineWidth: 0.7, dash: [3, 3]))
+                            Text(String(ch))
+                                .font(settings.font.swiftUIFont(size: 22))
+                                .fontWeight(.bold)
+                                .foregroundColor(pal.ink)
+                        }
+                        .frame(width: 44, height: 44)
+                    }
+                }
+            }
+            Text(zc.definition)
+                .font(settings.font.swiftUIFont(size: 15))
+                .foregroundColor(pal.ink)
+                .lineSpacing(6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(20)
+        .background(pal.card)
+        .cornerRadius(16)
     }
 
     private func chipStrip(items: [String], selected: Binding<String>, pal: ManJuanPalette) -> some View {

@@ -45,7 +45,7 @@ struct ContentView: View {
                     PoemDetailView(poemId: pid, onBack: { activePoemId = nil }, onOpenAuthor: { aid, name in
                         activePoemId = nil
                         activeAuthor = ManJuanDatabase.shared.getAuthors(query: name, limit: 1).first
-                            ?? Author(id: aid, name: name)
+                            ?? Author(id: aid, name: name, dynasty: "")
                     })
                 } else if let book = activeBook {
                     BookReaderView(book: book, initialChapterId: activeBookChapterId, onBack: {

@@ -39,6 +39,7 @@ struct Author: Identifiable, Hashable {
     let name: String
     let dynasty: String
     var bio: String = ""
+    var isFullFetched: Bool = false
     var avatarUrl: String = ""
     var poemCount: Int = 0
     var isFullFetched: Bool = false

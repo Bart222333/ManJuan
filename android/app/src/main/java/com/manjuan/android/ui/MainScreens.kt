@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -70,9 +71,28 @@ fun WenkuTab(
     var onlineSearchResults by remember { mutableStateOf<List<Poem>>(emptyList()) }
     var searchingOnline by remember { mutableStateOf(false) }
 
-    // 推荐流
+    // 推荐流（首屏自动拉取带插画与头像的在线推荐流，失败则无缝展示本地精选）
+    val avatarMap = remember { db.getAuthorAvatarMap() }
     var recPoems by remember { mutableStateOf(db.getPoems(limit = 40)) }
+    var recIllustrations by remember {
+        mutableStateOf(
+            listOf(
+                FeedIllustration("https://defaultziyuan.gushiwen.cn/mingjuImg/B38A17D34E9DADE1208AE76C241F9F28.jpg"),
+                FeedIllustration("https://defaultziyuan.gushiwen.cn/mingjuImg/B38A17D34E9DADE17E6748E14D256ACF.jpg"),
+                FeedIllustration("https://defaultziyuan.gushiwen.cn/mingjuImg/B38A17D34E9DADE1B14DDF07BE464310.jpg")
+            )
+        )
+    }
     var refreshingRec by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        val (live, arts) = client.fetchRecommendationsWithArt(1)
+        if (live.isNotEmpty()) {
+            live.forEach { if (db.getPoemById(it.id) == null) db.upsertPoem(it) }
+            recPoems = live
+        }
+        if (arts.isNotEmpty()) recIllustrations = arts
+    }
 
     // 诗文选集筛选
     val collections = listOf("全部", "唐诗三百首", "宋词三百首", "小学必背", "初中必背", "高中必背", "诗经", "楚辞", "乐府")
@@ -243,41 +263,76 @@ fun WenkuTab(
         when (selectedChannel) {
             "推荐" -> {
                 LazyColumn(
-                    contentPadding = PaddingValues(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     item {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text("每日雅读 · 离线优先", fontSize = 12.sp, color = pal.inkMuted)
                             Text(
-                                text = if (refreshingRec) "刷新中..." else "↻ 刷新在线推荐",
+                                text = if (refreshingRec) "刷新中..." else "↻ 换一批推荐",
                                 fontSize = 12.sp,
                                 color = pal.accent,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 modifier = Modifier.clickable(enabled = !refreshingRec) {
                                     refreshingRec = true
                                     scope.launch {
-                                        val live = client.fetchRecommendations((1..5).random())
+                                        val (live, arts) = client.fetchRecommendationsWithArt((1..5).random())
                                         if (live.isNotEmpty()) {
                                             live.forEach { if (db.getPoemById(it.id) == null) db.upsertPoem(it) }
                                             recPoems = live
                                         } else {
                                             recPoems = db.getPoems(limit = 40).shuffled()
                                         }
+                                        if (arts.isNotEmpty()) recIllustrations = arts
                                         refreshingRec = false
                                     }
                                 }
                             )
                         }
                     }
-                    items(recPoems) { poem ->
-                        PoemListCard(poem, pal, fontFamily, onClick = { onOpenPoem(poem.id) }, onPlay = {
-                            onPlayAudio(AudioTrack(poem.id, poem.title, "${poem.dynasty}·${poem.author}", poem.audioUrl, poem.content))
-                        })
+                    recPoems.forEachIndexed { idx, poem ->
+                        item(key = "rec_${poem.id}") {
+                            val avatar = poem.avatarUrl.ifBlank { avatarMap[poem.author].orEmpty() }
+                            PoemListCard(
+                                poem = poem.copy(avatarUrl = avatar),
+                                pal = pal,
+                                fontFamily = fontFamily,
+                                db = db,
+                                client = client,
+                                onClick = { onOpenPoem(poem.id) },
+                                onPlay = {
+                                    onPlayAudio(AudioTrack(poem.id, poem.title, "${poem.dynasty}·${poem.author}", poem.audioUrl, poem.content))
+                                },
+                                onShare = {
+                                    scope.launch {
+                                        val ok = withContext(Dispatchers.IO) {
+                                            val bmp = ShareCardRenderer.renderShareCard(
+                                                context, poem.title, "〔${poem.dynasty}〕${poem.author}", poem.content,
+                                                settings.paper, settings.font, settings.darkMode
+                                            )
+                                            val saved = ShareCardRenderer.saveBitmapToGallery(context, bmp, "漫卷_${poem.title}_${System.currentTimeMillis()}")
+                                            bmp.recycle()
+                                            saved
+                                        }
+                                        Toast.makeText(context, if (ok) "分享签已存相册" else "保存失败", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            )
+                        }
+                        // 每 2 首诗文穿插一张古风诗意插画卡片（参照官方视觉节奏）
+                        if ((idx + 1) % 2 == 0 && recIllustrations.isNotEmpty()) {
+                            val art = recIllustrations[((idx + 1) / 2 - 1) % recIllustrations.size]
+                            item(key = "art_${idx}") {
+                                IllustrationFeedCard(art, pal, fontFamily) {
+                                    if (art.poemId.isNotBlank()) onOpenPoem(art.poemId)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -286,13 +341,36 @@ fun WenkuTab(
                 Column(Modifier.fillMaxSize()) {
                     ChipRow(collections, selectedCollection, pal) { selectedCollection = it }
                     LazyColumn(
-                        contentPadding = PaddingValues(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         items(filteredPoems) { poem ->
-                            PoemListCard(poem, pal, fontFamily, onClick = { onOpenPoem(poem.id) }, onPlay = {
-                                onPlayAudio(AudioTrack(poem.id, poem.title, "${poem.dynasty}·${poem.author}", poem.audioUrl, poem.content))
-                            })
+                            val avatar = poem.avatarUrl.ifBlank { avatarMap[poem.author].orEmpty() }
+                            PoemListCard(
+                                poem = poem.copy(avatarUrl = avatar),
+                                pal = pal,
+                                fontFamily = fontFamily,
+                                db = db,
+                                client = client,
+                                onClick = { onOpenPoem(poem.id) },
+                                onPlay = {
+                                    onPlayAudio(AudioTrack(poem.id, poem.title, "${poem.dynasty}·${poem.author}", poem.audioUrl, poem.content))
+                                },
+                                onShare = {
+                                    scope.launch {
+                                        val ok = withContext(Dispatchers.IO) {
+                                            val bmp = ShareCardRenderer.renderShareCard(
+                                                context, poem.title, "〔${poem.dynasty}〕${poem.author}", poem.content,
+                                                settings.paper, settings.font, settings.darkMode
+                                            )
+                                            val saved = ShareCardRenderer.saveBitmapToGallery(context, bmp, "漫卷_${poem.title}_${System.currentTimeMillis()}")
+                                            bmp.recycle()
+                                            saved
+                                        }
+                                        Toast.makeText(context, if (ok) "分享签已存相册" else "保存失败", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            )
                         }
                     }
                 }
@@ -515,51 +593,244 @@ private fun ChipRow(items: List<String>, selected: String, pal: ManJuanPalette, 
 }
 
 @Composable
-private fun PoemListCard(
-    poem: Poem,
+private fun IllustrationFeedCard(
+    art: FeedIllustration,
     pal: ManJuanPalette,
     fontFamily: FontFamily,
-    onClick: () -> Unit,
-    onPlay: () -> Unit
+    onClick: () -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(pal.card)
-            .border(1.dp, pal.cardBorder, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
-            .padding(15.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        NetworkImageOrFallback(
+            url = art.imageUrl,
+            fallbackText = "诗",
+            fallbackBg = pal.accent.copy(alpha = 0.12f),
+            fallbackFg = pal.accent,
+            modifier = Modifier.fillMaxWidth().height(210.dp),
+            contentScale = ContentScale.Crop
+        )
+        if (art.caption.isNotBlank()) {
             Text(
-                text = poem.title,
+                text = art.caption,
                 fontFamily = fontFamily,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
                 color = pal.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            Icon(
-                Icons.Default.PlayCircleOutline,
-                contentDescription = "朗读",
-                tint = pal.accent,
-                modifier = Modifier.size(22.dp).clickable(onClick = onPlay)
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
             )
         }
-        Text("〔${poem.dynasty}〕${poem.author}", fontSize = 12.sp, color = pal.inkMuted)
+    }
+}
+
+@Composable
+private fun CardBadgeBtn(label: String, active: Boolean, pal: ManJuanPalette, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(26.dp)
+            .clip(CircleShape)
+            .background(if (active) pal.accent else Color.Transparent)
+            .border(1.dp, if (active) pal.accent else pal.inkMuted.copy(alpha = 0.4f), CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
         Text(
-            text = poem.content,
+            text = label,
+            fontSize = 11.sp,
+            color = if (active) Color.White else pal.inkMuted
+        )
+    }
+}
+
+@Composable
+private fun PoemListCard(
+    poem: Poem,
+    pal: ManJuanPalette,
+    fontFamily: FontFamily,
+    db: ManJuanDatabase? = null,
+    client: GuwendaoClient? = null,
+    onClick: () -> Unit,
+    onPlay: () -> Unit,
+    onShare: (() -> Unit)? = null
+) {
+    val scope = rememberCoroutineScope()
+    var detailPoem by remember(poem.id) { mutableStateOf(poem) }
+    var expandMode by remember(poem.id) { mutableStateOf<String?>(null) } // "yi" | "zhu" | "shang"
+    var isFav by remember(poem.id) { mutableStateOf(db?.isFavorite("poem", poem.id) == true) }
+
+    fun toggleInline(mode: String) {
+        if (expandMode == mode) {
+            expandMode = null
+            return
+        }
+        expandMode = mode
+        if (!detailPoem.isFullFetched && client != null && db != null) {
+            scope.launch {
+                val fetched = client.fetchPoemDetail(poem.id)
+                if (fetched != null) {
+                    db.upsertPoem(fetched)
+                    detailPoem = fetched.copy(avatarUrl = detailPoem.avatarUrl)
+                }
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(pal.card)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 16.dp)
+    ) {
+        // 顶部栏：诗人圆形头像 + 姓名 + 朝代胶囊 + 右侧「译/注/赏」圆形徽章
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            NetworkImageOrFallback(
+                url = poem.avatarUrl,
+                fallbackText = poem.author.ifBlank { "诗" },
+                fallbackBg = pal.accent.copy(alpha = 0.14f),
+                fallbackFg = pal.accent,
+                modifier = Modifier.size(30.dp).clip(CircleShape)
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = poem.author.ifBlank { "佚名" },
+                fontFamily = fontFamily,
+                fontSize = 14.sp,
+                color = pal.ink
+            )
+            if (poem.dynasty.isNotBlank()) {
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(pal.inkMuted.copy(alpha = 0.15f))
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                ) {
+                    Text(poem.dynasty, fontSize = 11.sp, color = pal.inkMuted)
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CardBadgeBtn("译", expandMode == "yi", pal) { toggleInline("yi") }
+                CardBadgeBtn("注", expandMode == "zhu", pal) { toggleInline("zhu") }
+                CardBadgeBtn("赏", expandMode == "shang", pal) { toggleInline("shang") }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        // 诗题
+        Text(
+            text = poem.title,
             fontFamily = fontFamily,
-            fontSize = 15.sp,
-            lineHeight = 24.sp,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            color = pal.ink
+        )
+
+        Spacer(Modifier.height(10.dp))
+
+        // 正文（舒展行距）
+        Text(
+            text = detailPoem.content,
+            fontFamily = fontFamily,
+            fontSize = 16.sp,
+            lineHeight = 27.sp,
             color = pal.ink,
-            maxLines = 3,
+            maxLines = 6,
             overflow = TextOverflow.Ellipsis
         )
+
+        // 原地展开 译 / 注 / 赏
+        if (expandMode != null) {
+            val text = when (expandMode) {
+                "yi" -> detailPoem.translation
+                "zhu" -> detailPoem.annotation
+                else -> detailPoem.appreciation
+            }
+            val color = when (expandMode) {
+                "yi" -> pal.translateGreen
+                "zhu" -> pal.noteAmber
+                else -> pal.inkMuted
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = text.ifBlank { "正在加载或暂无该项解析..." },
+                fontFamily = fontFamily,
+                fontSize = 14.sp,
+                lineHeight = 22.sp,
+                color = color,
+                maxLines = 8,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        if (poem.tags.isNotBlank()) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = poem.tags.replace(",", "   "),
+                fontSize = 12.sp,
+                color = pal.inkMuted.copy(alpha = 0.8f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+        HorizontalDivider(color = pal.cardBorder.copy(alpha = 0.7f), thickness = 0.6.dp)
+        Spacer(Modifier.height(10.dp))
+
+        // 底部轻盈操作栏（与参照图一致）
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    contentDescription = "收藏",
+                    tint = if (isFav) pal.sealRed else pal.inkMuted,
+                    modifier = Modifier.size(20.dp).clickable {
+                        if (db != null) {
+                            isFav = db.toggleFavorite(
+                                itemType = "poem",
+                                itemId = poem.id,
+                                title = poem.title,
+                                subtitle = "${poem.dynasty}·${poem.author}"
+                            )
+                        }
+                    }
+                )
+                Icon(
+                    imageVector = Icons.Default.VolumeUp,
+                    contentDescription = "朗读",
+                    tint = pal.inkMuted,
+                    modifier = Modifier.size(20.dp).clickable(onClick = onPlay)
+                )
+                if (onShare != null) {
+                    Icon(
+                        imageVector = Icons.Default.Share,
+                        contentDescription = "分享签",
+                        tint = pal.inkMuted,
+                        modifier = Modifier.size(19.dp).clickable(onClick = onShare)
+                    )
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Icon(
+                imageVector = Icons.Default.MoreVert,
+                contentDescription = "详情",
+                tint = pal.inkMuted,
+                modifier = Modifier.size(19.dp).clickable(onClick = onClick)
+            )
+        }
     }
 }
 

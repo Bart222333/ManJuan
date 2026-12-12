@@ -49,9 +49,17 @@ final class GuwendaoClient {
             .joined(separator: "\n")
     }
 
-    func fetchRecommendations(page: Int = 1) async -> [Poem] {
+    func fetchRecommendationsWithArt(page: Int = 1) async -> ([Poem], [FeedIllustration]) {
         let html = await fetchHTML("https://www.guwendao.net/default_\(page).aspx")
-        return parsePoemList(from: html)
+        let poems = parsePoemList(from: html)
+        let imgUrls = allMatches("(https://defaultziyuan\\.gushiwen\\.cn/mingjuImg/[A-Za-z0-9]+\\.jpg)", in: html).map { $0[1] }
+        var seen = Set<String>()
+        let arts = imgUrls.filter { seen.insert($0).inserted }.map { FeedIllustration(imageUrl: $0) }
+        return (poems, arts)
+    }
+
+    func fetchRecommendations(page: Int = 1) async -> [Poem] {
+        return await fetchRecommendationsWithArt(page: page).0
     }
 
     func searchOnlinePoems(_ query: String) async -> [Poem] {
@@ -71,9 +79,12 @@ final class GuwendaoClient {
             let srcLinks = allMatches("<a[^>]*>(.*?)</a>", in: srcHtml).map { stripTags($0[1]) }
             let author = srcLinks.first ?? ""
             let dynasty = (srcLinks.count > 1 ? srcLinks[1] : "").trimmingCharacters(in: CharacterSet(charactersIn: "〔〕[] "))
+            let avatarUrl = firstMatch("<p class=\"source\">.*?<img[^>]*src=\"([^\"]*authorImg[^\"]*)\"", in: b)
             let content = stripTags(firstMatch("<div class=\"contson\"[^>]*>(.*?)</div>", in: b))
+            let tagLinks = allMatches("<div class=\"tag\">(.*?)</div>", in: b).first?[1] ?? ""
+            let tags = allMatches("<a[^>]*>(.*?)</a>", in: tagLinks).map { stripTags($0[1]) }.joined(separator: "  ")
             if !title.isEmpty && !content.isEmpty {
-                out.append(Poem(id: pid, title: title, author: author, dynasty: dynasty, content: content))
+                out.append(Poem(id: pid, title: title, author: author, dynasty: dynasty, content: content, tags: tags, avatarUrl: avatarUrl))
             }
         }
         return out

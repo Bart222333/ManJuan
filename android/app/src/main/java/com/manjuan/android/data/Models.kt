@@ -23,7 +23,15 @@ data class Poem(
     val collections: String = "",
     val audioUrl: String = "",
     val appreciationAudioUrl: String = "",
-    val isFullFetched: Boolean = false
+    val isFullFetched: Boolean = false,
+    val avatarUrl: String = ""
+)
+
+/** 推荐流里的诗意插画 */
+data class FeedIllustration(
+    val imageUrl: String,
+    val caption: String = "",
+    val poemId: String = ""
 )
 
 /** 名句实体 */
@@ -119,13 +127,13 @@ data class BookProgress(
 
 /** 内置书刻字体选项（全部提取自官方 IPA） */
 enum class CalligraphyFont(val key: String, val displayName: String, val assetPath: String?) {
+    SYSTEM("system", "系统默认（清晰）", null),
     MINGCHAOTI("mingchaoti", "明朝体", "fonts/2605_mingchaoti.ttf"),
     ZHENGKAITI("zhengkaiti", "正楷体", "fonts/2605_zhengkaiti.ttf"),
-    QINGSONG("qingsong", "清松手书", "fonts/2605_qingsongshoushu.ttf"),
-    SYSTEM("system", "系统默认", null);
+    QINGSONG("qingsong", "清松手书", "fonts/2605_qingsongshoushu.ttf");
 
     companion object {
-        fun fromKey(k: String?): CalligraphyFont = entries.firstOrNull { it.key == k } ?: MINGCHAOTI
+        fun fromKey(k: String?): CalligraphyFont = entries.firstOrNull { it.key == k } ?: SYSTEM
     }
 }
 
@@ -148,10 +156,10 @@ enum class PaperTheme(val key: String, val displayName: String, val lightBg: Str
 
 /** 全局应用偏好 */
 data class AppSettings(
-    val font: CalligraphyFont = CalligraphyFont.MINGCHAOTI,
+    val font: CalligraphyFont = CalligraphyFont.SYSTEM,
     val paper: PaperTheme = PaperTheme.RUNHUANG,
     val darkMode: Boolean = false,
-    val fontSizeSp: Float = 19f,
+    val fontSizeSp: Float = 17f,
     val webDavUrl: String = "",
     val webDavUser: String = "",
     val webDavPassword: String = ""

@@ -1,6 +1,7 @@
 package com.manjuan.android.network
 
 import com.manjuan.android.data.BookChapter
+import com.manjuan.android.data.FeedIllustration
 import com.manjuan.android.data.Mingju
 import com.manjuan.android.data.Poem
 import com.manjuan.android.data.Zici
@@ -38,23 +39,36 @@ class GuwendaoClient {
         }
     }
 
-    /** 拉取首页推荐流 */
-    suspend fun fetchRecommendations(page: Int = 1): List<Poem> = withContext(Dispatchers.IO) {
+    /** 拉取首页推荐流（同时提取诗人头像与诗意插画） */
+    suspend fun fetchRecommendationsWithArt(page: Int = 1): Pair<List<Poem>, List<FeedIllustration>> = withContext(Dispatchers.IO) {
         val html = getHtml("https://www.guwendao.net/default_$page.aspx")
-        if (html.isBlank()) return@withContext emptyList()
+        if (html.isBlank()) return@withContext (emptyList<Poem>() to emptyList())
         val doc = Jsoup.parse(html)
         val result = mutableListOf<Poem>()
+        val illustrations = mutableListOf<FeedIllustration>()
+
         doc.select("div.sons").forEach { card ->
-            val link = card.selectFirst("a[href^=/shiwenv_]") ?: return@forEach
+            val link = card.selectFirst("a[href^=/shiwenv_]")
+            if (link == null) {
+                val imgUrl = card.select("img[src*=mingjuImg]").firstOrNull()?.attr("src").orEmpty()
+                if (imgUrl.isNotBlank()) {
+                    val mjLink = card.selectFirst("a[href*=/shiwenv_]")?.attr("href").orEmpty()
+                    val pid = Regex("shiwenv_([a-zA-Z0-9]+)\\.aspx").find(mjLink)?.groupValues?.get(1).orEmpty()
+                    val cap = card.selectFirst("a[href*=/mingju/]")?.text()?.trim().orEmpty()
+                    illustrations += FeedIllustration(imageUrl = imgUrl, caption = cap, poemId = pid)
+                }
+                return@forEach
+            }
             val id = Regex("shiwenv_([a-zA-Z0-9]+)\\.aspx").find(link.attr("href"))?.groupValues?.get(1) ?: return@forEach
             val title = link.text().trim()
             val sourceLinks = card.select("p.source a")
             val author = sourceLinks.getOrNull(0)?.text()?.trim().orEmpty()
             val dynasty = sourceLinks.getOrNull(1)?.text()?.trim()?.trim('〔', '〕', '[', ']').orEmpty()
+            val avatarUrl = card.selectFirst("p.source img[src*=authorImg]")?.attr("src").orEmpty()
             val contentEl = card.selectFirst("div.contson")
             val content = contentEl?.html()?.replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
                 ?.let { Jsoup.parse(it).text() }?.trim().orEmpty()
-            val tags = card.select("div.tag a").joinToString(",") { it.text().trim() }
+            val tags = card.select("div.tag a").joinToString("  ") { it.text().trim() }
             if (title.isNotBlank() && content.isNotBlank()) {
                 result += Poem(
                     id = id,
@@ -62,12 +76,21 @@ class GuwendaoClient {
                     author = author,
                     dynasty = dynasty,
                     content = content,
-                    tags = tags
+                    tags = tags,
+                    avatarUrl = avatarUrl
                 )
             }
         }
-        result
+        if (illustrations.isEmpty()) {
+            Regex("https://defaultziyuan\\.gushiwen\\.cn/mingjuImg/[A-Za-z0-9]+\\.jpg")
+                .findAll(html).map { it.value }.distinct().forEach { url ->
+                    illustrations += FeedIllustration(imageUrl = url)
+                }
+        }
+        result to illustrations
     }
+
+    suspend fun fetchRecommendations(page: Int = 1): List<Poem> = fetchRecommendationsWithArt(page).first
 
     /** 拉取单篇诗文完整详情（原文 + 逐字拼音 + 译文注释 + 创作背景 + 赏析 + 音频 MP3） */
     suspend fun fetchPoemDetail(poemId: String): Poem? = withContext(Dispatchers.IO) {

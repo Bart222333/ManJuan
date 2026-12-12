@@ -148,6 +148,10 @@ struct WenkuTabView: View {
     @State private var selectedDynasty = "唐代"
 
     @State private var recPoems: [Poem] = ManJuanDatabase.shared.getPoems(limit: 40)
+    @State private var recArts: [FeedIllustration] = [
+        FeedIllustration(imageUrl: "https://defaultziyuan.gushiwen.cn/mingjuImg/B38A17D34E9DADE1208AE76C241F9F28.jpg"),
+        FeedIllustration(imageUrl: "https://defaultziyuan.gushiwen.cn/mingjuImg/B38A17D34E9DADE17E6748E14D256ACF.jpg")
+    ]
     @State private var onlineResults: [Poem] = []
     @State private var ziciList: [Zici] = ManJuanDatabase.shared.getZiciList()
     @State private var isLoading = false
@@ -238,25 +242,45 @@ struct WenkuTabView: View {
                 switch channel {
                 case "推荐":
                     ScrollView {
-                        LazyVStack(spacing: 12) {
+                        LazyVStack(spacing: 14) {
                             HStack {
                                 Text("每日雅读 · 离线优先").font(.caption).foregroundColor(pal.inkMuted)
                                 Spacer()
-                                Button("↻ 刷新在线推荐") {
+                                Button("↻ 换一批推荐") {
                                     Task {
                                         isLoading = true
-                                        let live = await GuwendaoClient.shared.fetchRecommendations(page: Int.random(in: 1...5))
+                                        let (live, arts) = await GuwendaoClient.shared.fetchRecommendationsWithArt(page: Int.random(in: 1...5))
                                         if !live.isEmpty {
                                             live.forEach { if ManJuanDatabase.shared.getPoemById($0.id) == nil { ManJuanDatabase.shared.upsertPoem($0) } }
                                             recPoems = live
                                         }
+                                        if !arts.isEmpty { recArts = arts }
                                         isLoading = false
                                     }
                                 }
                                 .font(.caption.bold()).foregroundColor(pal.accent)
                             }
-                            ForEach(recPoems) { p in poemCard(p, pal: pal) }
-                        }.padding(14)
+                            ForEach(Array(recPoems.enumerated()), id: \.element.id) { idx, p in
+                                poemCard(p, pal: pal)
+                                if (idx + 1) % 2 == 0, !recArts.isEmpty {
+                                    let art = recArts[((idx + 1) / 2 - 1) % recArts.count]
+                                    AsyncImage(url: URL(string: art.imageUrl)) { phase in
+                                        if case .success(let image) = phase {
+                                            image.resizable().scaledToFill()
+                                                .frame(height: 200).clipped().cornerRadius(16)
+                                        }
+                                    }
+                                }
+                            }
+                        }.padding(.horizontal, 14).padding(.vertical, 12)
+                    }
+                    .task {
+                        let (live, arts) = await GuwendaoClient.shared.fetchRecommendationsWithArt(page: 1)
+                        if !live.isEmpty {
+                            live.forEach { if ManJuanDatabase.shared.getPoemById($0.id) == nil { ManJuanDatabase.shared.upsertPoem($0) } }
+                            recPoems = live
+                        }
+                        if !arts.isEmpty { recArts = arts }
                     }
 
                 case "诗文":
@@ -417,23 +441,85 @@ struct WenkuTabView: View {
     }
 
     private func poemCard(_ p: Poem, pal: ManJuanPalette) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(p.title).font(settings.font.swiftUIFont(size: 17)).foregroundColor(pal.ink)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                AsyncImage(url: URL(string: p.avatarUrl)) { phase in
+                    if case .success(let image) = phase {
+                        image.resizable().scaledToFill()
+                    } else {
+                        Text(String(p.author.prefix(1)))
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(pal.accent)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(pal.accent.opacity(0.14))
+                    }
+                }
+                .frame(width: 30, height: 30)
+                .clipShape(Circle())
+
+                Text(p.author.isEmpty ? "佚名" : p.author)
+                    .font(settings.font.swiftUIFont(size: 14))
+                    .foregroundColor(pal.ink)
+
+                if !p.dynasty.isEmpty {
+                    Text(p.dynasty)
+                        .font(.system(size: 11))
+                        .foregroundColor(pal.inkMuted)
+                        .padding(.horizontal, 8).padding(.vertical, 2)
+                        .background(pal.inkMuted.opacity(0.15))
+                        .cornerRadius(10)
+                }
                 Spacer()
+                HStack(spacing: 8) {
+                    ForEach(["译", "注", "赏"], id: \.self) { lbl in
+                        Text(lbl)
+                            .font(.system(size: 11))
+                            .foregroundColor(pal.inkMuted)
+                            .frame(width: 24, height: 24)
+                            .overlay(Circle().stroke(pal.inkMuted.opacity(0.35), lineWidth: 1))
+                    }
+                }
+            }
+
+            Text(p.title)
+                .font(settings.font.swiftUIFont(size: 18))
+                .fontWeight(.bold)
+                .foregroundColor(pal.ink)
+
+            Text(p.content)
+                .font(settings.font.swiftUIFont(size: 16))
+                .foregroundColor(pal.ink)
+                .lineSpacing(8)
+                .lineLimit(6)
+
+            if !p.tags.isEmpty {
+                Text(p.tags.replacingOccurrences(of: ",", with: "   "))
+                    .font(.system(size: 12))
+                    .foregroundColor(pal.inkMuted.opacity(0.85))
+            }
+
+            Divider().background(pal.cardBorder)
+
+            HStack(spacing: 24) {
+                Button {
+                    onOpenPoem(p.id)
+                } label: {
+                    Image(systemName: "heart").foregroundColor(pal.inkMuted)
+                }
                 Button {
                     onPlayAudio(AudioTrack(id: p.id, title: p.title, author: "\(p.dynasty)·\(p.author)", audioUrl: p.audioUrl, fallbackText: p.content))
                 } label: {
-                    Image(systemName: "play.circle").foregroundColor(pal.accent)
+                    Image(systemName: "speaker.wave.2").foregroundColor(pal.inkMuted)
                 }
+                Spacer()
+                Image(systemName: "ellipsis").foregroundColor(pal.inkMuted)
             }
-            Text("〔\(p.dynasty)〕\(p.author)").font(.caption).foregroundColor(pal.inkMuted)
-            Text(p.content).font(settings.font.swiftUIFont(size: 15)).foregroundColor(pal.ink).lineLimit(3)
+            .font(.system(size: 15))
         }
-        .padding(14)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 16)
         .background(pal.card)
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(pal.cardBorder, lineWidth: 1))
-        .cornerRadius(14)
+        .cornerRadius(16)
         .onTapGesture { onOpenPoem(p.id) }
     }
 }

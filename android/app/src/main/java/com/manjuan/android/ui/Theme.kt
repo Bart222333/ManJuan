@@ -50,17 +50,17 @@ fun paletteFor(darkMode: Boolean): ManJuanPalette = if (darkMode) {
     )
 } else {
     ManJuanPalette(
-        bgFallback = Color(0xFFF4F1E6),
-        overlay = Color(0x99F8F5EA),
-        card = Color(0xD9FCF9F0),
-        cardBorder = Color(0xFFDDD7C5),
-        ink = Color(0xFF2B2A25),
-        inkMuted = Color(0xFF706D5F),
+        bgFallback = Color(0xFFE7E6D5),
+        overlay = Color(0x9CEAE9D8),
+        card = Color(0xEBF6F5EC),
+        cardBorder = Color(0x55CBC8B4),
+        ink = Color(0xFF262621),
+        inkMuted = Color(0xFF8A887B),
         accent = Color(0xFF5D6146),
         translateGreen = Color(0xFF477A5B),
         noteAmber = Color(0xFF9F7E12),
         sealRed = Color(0xFFA63A2B),
-        tabBar = Color(0xF5F6F3E8)
+        tabBar = Color(0xF5F4F3E8)
     )
 }
 
@@ -75,13 +75,13 @@ fun rememberCalligraphyFontFamily(font: CalligraphyFont): FontFamily {
 private val typefaceCache = mutableMapOf<String, FontFamily>()
 
 fun loadComposeFontFamily(context: Context, font: CalligraphyFont): FontFamily {
-    val path = font.assetPath ?: return FontFamily.Serif
+    val path = font.assetPath ?: return FontFamily.SansSerif
     typefaceCache[path]?.let { return it }
     return try {
         val tf = Typeface.createFromAsset(context.assets, path)
         FontFamily(tf).also { typefaceCache[path] = it }
     } catch (_: Exception) {
-        FontFamily.Serif
+        FontFamily.SansSerif
     }
 }
 

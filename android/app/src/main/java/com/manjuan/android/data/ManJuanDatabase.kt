@@ -334,6 +334,16 @@ class ManJuanDatabase(private val context: Context) {
         return list
     }
 
+    fun getAuthorAvatarMap(): Map<String, String> {
+        val map = mutableMapOf<String, String>()
+        writable().rawQuery("SELECT name, avatar_url FROM authors WHERE avatar_url != ''", null).use { c ->
+            while (c.moveToNext()) {
+                map[c.getString(0)] = c.getString(1)
+            }
+        }
+        return map
+    }
+
     fun updateAuthorDetail(id: String, bio: String, avatarUrl: String) {
         val cv = ContentValues().apply {
             put("bio", bio)

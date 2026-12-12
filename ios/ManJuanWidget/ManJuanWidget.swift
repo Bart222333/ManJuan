@@ -79,32 +79,29 @@ struct DailyQuoteWidgetView: View {
                let img = UIImage(contentsOfFile: path) {
                 Image(uiImage: img).resizable().scaledToFill()
             }
-            (entry.darkMode ? Color.black.opacity(0.36) : Color(red: 0.99, green: 0.98, blue: 0.94).opacity(0.32))
+            (entry.darkMode ? Color.black.opacity(0.45) : Color(red: 0.93, green: 0.93, blue: 0.88).opacity(0.55))
 
-            VStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 8) {
                 Spacer()
                 Text(entry.quote)
                     .font(WidgetFontLoader.font(for: entry.font, size: family == .systemSmall ? 14 : 17))
                     .foregroundColor(pal.ink)
-                    .multilineTextAlignment(.center)
+                    .multilineTextAlignment(.leading)
                     .lineSpacing(5)
                     .lineLimit(family == .systemLarge ? 5 : 3)
                 Spacer()
-                HStack {
-                    Text("—— \(entry.source)")
+                HStack(spacing: 6) {
+                    RoundedRectangle(cornerRadius: 1)
+                        .fill(pal.inkMuted.opacity(0.7))
+                        .frame(width: 2.5, height: 11)
+                    Text(entry.source)
                         .font(WidgetFontLoader.font(for: entry.font, size: 11))
-                        .foregroundColor(pal.accent)
+                        .foregroundColor(pal.inkMuted)
                         .lineLimit(1)
                     Spacer()
-                    Text("漫卷")
-                        .font(WidgetFontLoader.font(for: entry.font, size: 9))
-                        .foregroundColor(pal.sealRed)
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 2)
-                        .overlay(RoundedRectangle(cornerRadius: 3).stroke(pal.sealRed, lineWidth: 1))
                 }
             }
-            .padding(14)
+            .padding(16)
         }
         .widgetURL(URL(string: "manjuan://poem/\(entry.poemId)"))
     }

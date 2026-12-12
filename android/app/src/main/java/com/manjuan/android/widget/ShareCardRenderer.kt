@@ -141,7 +141,7 @@ object ShareCardRenderer {
         return bmp
     }
 
-    /** 渲染桌面「每日名句」小组件卡片（支持 2x2 / 4x2 / 4x4 三种规格，单帧控制在 900KB 内确保 Binder 稳定传输） */
+    /** 渲染桌面「每日名句」小组件卡片（极简留白左对齐风格：无内框、无漫卷印、无横线，左下角竖线+出处） */
     fun renderWidgetCard(
         context: Context,
         quote: String,
@@ -156,7 +156,7 @@ object ShareCardRenderer {
         val canvas = Canvas(bmp)
 
         val clipPath = Path().apply {
-            addRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), 32f, 32f, Path.Direction.CW)
+            addRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), 36f, 36f, Path.Direction.CW)
         }
         canvas.clipPath(clipPath)
 
@@ -170,73 +170,54 @@ object ShareCardRenderer {
             canvas.drawBitmap(bg, null, RectF(left, top, left + dw, top + dh), Paint(Paint.FILTER_BITMAP_FLAG))
             bg.recycle()
         } else {
-            canvas.drawColor(if (darkMode) Color.parseColor("#1D1F1C") else Color.parseColor("#F4F1E6"))
+            canvas.drawColor(if (darkMode) Color.parseColor("#1D1F1C") else Color.parseColor("#ECECE0"))
         }
 
-        // 轻柔渐变遮罩（保留山水意境，同时保证文字清晰）
+        // 柔和单层遮罩，与参照图温润米绿底色一致
         val overlay = Paint().apply {
-            color = if (darkMode) Color.argb(95, 18, 20, 17) else Color.argb(85, 252, 249, 240)
+            color = if (darkMode) Color.argb(125, 22, 24, 21) else Color.argb(145, 238, 238, 224)
         }
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), overlay)
-
-        // 极细内框线
-        val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 1.5f
-            color = if (darkMode) Color.argb(55, 200, 210, 185) else Color.argb(55, 93, 97, 70)
-        }
-        canvas.drawRoundRect(RectF(14f, 14f, w - 14f, h - 14f), 24f, 24f, framePaint)
 
         val tf = loadTypeface(context, font)
         val isSquare = w == h
         val baseSize = when {
-            isSquare && w >= 450 -> if (quote.length > 40) 26f else 32f
-            isSquare -> if (quote.length > 20) 22f else 26f
-            else -> if (quote.length > 26) 30f else 35f
+            isSquare && w >= 450 -> if (quote.length > 40) 26f else 31f
+            isSquare -> if (quote.length > 20) 21f else 25f
+            else -> if (quote.length > 26) 28f else 33f
         }
         val quotePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = tf
             textSize = baseSize
-            color = if (darkMode) Color.parseColor("#EFECE2") else Color.parseColor("#24231E")
+            color = if (darkMode) Color.parseColor("#ECEAE0") else Color.parseColor("#24241F")
         }
-        val hPad = if (isSquare) 38f else 52f
+        val hPad = if (isSquare && w < 400) 28f else 42f
         val layout = StaticLayout.Builder.obtain(quote, 0, quote.length, quotePaint, (w - hPad * 2).toInt())
-            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
             .setLineSpacing(14f, 1.25f)
             .build()
-        val topY = ((h - layout.height) / 2f - 18f).coerceAtLeast(36f)
+        val topY = ((h - layout.height) / 2f - 12f).coerceAtLeast(44f)
         canvas.save()
         canvas.translate(hPad, topY)
         layout.draw(canvas)
         canvas.restore()
 
-        // 左下角：出处
+        // 左下角：短竖线 + 作者《诗题》（无 —— 横线，无漫卷印章）
+        val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (darkMode) Color.parseColor("#8CA07F") else Color.parseColor("#9A9A8C")
+        }
+        val barY = h - 52f
+        canvas.drawRoundRect(RectF(hPad, barY, hPad + 4f, barY + 20f), 2f, 2f, barPaint)
+
         val srcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = tf
             textSize = if (isSquare && w < 400) 15f else 19f
-            color = if (darkMode) Color.parseColor("#B5C4A8") else Color.parseColor("#5D6146")
+            color = if (darkMode) Color.parseColor("#A8B49E") else Color.parseColor("#5C5C52")
             textAlign = Paint.Align.LEFT
         }
-        val maxSrcChars = if (isSquare && w < 400) 11 else 20
+        val maxSrcChars = if (isSquare && w < 400) 11 else 22
         val shortSource = if (source.length > maxSrcChars) source.take(maxSrcChars) + "…" else source
-        canvas.drawText("—— $shortSource", 34f, h - 34f, srcPaint)
-
-        // 右下角：朱砂小印「漫卷」
-        val sealColor = Color.parseColor("#A63A2B")
-        val sealPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = sealColor
-            style = Paint.Style.STROKE
-            strokeWidth = 2f
-        }
-        val sealRect = RectF(w - 74f, h - 64f, w - 34f, h - 26f)
-        canvas.drawRoundRect(sealRect, 5f, 5f, sealPaint)
-        val sealTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = tf
-            color = sealColor
-            textSize = 14f
-            textAlign = Paint.Align.CENTER
-        }
-        canvas.drawText("漫卷", sealRect.centerX(), sealRect.centerY() + 5f, sealTxt)
+        canvas.drawText(shortSource, hPad + 14f, h - 35f, srcPaint)
 
         return bmp
     }

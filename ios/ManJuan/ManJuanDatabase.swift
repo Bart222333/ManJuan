@@ -209,7 +209,7 @@ final class ManJuanDatabase {
         queue.sync {
             var list: [String] = []
             var stmt: OpaquePointer?
-            if sqlite3_prepare_v2(db, "SELECT DISTINCT dynasty FROM authors WHERE dynasty != '' ORDER BY MIN(sort_order)", -1, &stmt, nil) == SQLITE_OK {
+            if sqlite3_prepare_v2(db, "SELECT dynasty FROM authors WHERE dynasty != '' GROUP BY dynasty ORDER BY MIN(sort_order)", -1, &stmt, nil) == SQLITE_OK {
                 while sqlite3_step(stmt) == SQLITE_ROW { list.append(colText(stmt, 0)) }
             }
             sqlite3_finalize(stmt)

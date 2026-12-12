@@ -35,6 +35,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.manjuan.ios
         INFOPLIST_FILE: ManJuan/Info.plist
         CODE_SIGN_ENTITLEMENTS: ManJuan/ManJuan.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1,2"
         SUPPORTS_MACCATALYST: NO
         ENABLE_BITCODE: NO

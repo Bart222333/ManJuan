@@ -297,7 +297,7 @@ class ManJuanDatabase(private val context: Context) {
 
     fun getAuthorDynasties(): List<String> {
         val list = mutableListOf<String>()
-        writable().rawQuery("SELECT DISTINCT dynasty FROM authors WHERE dynasty != '' ORDER BY MIN(sort_order)", null).use { c ->
+        writable().rawQuery("SELECT dynasty FROM authors WHERE dynasty != '' GROUP BY dynasty ORDER BY MIN(sort_order)", null).use { c ->
             while (c.moveToNext()) list += c.getString(0)
         }
         return list

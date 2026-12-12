@@ -22,37 +22,31 @@
         android:paddingTop="18dp"
         android:paddingBottom="18dp">
 
-        <Space
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1" />
-
         <TextView
             android:id="@+id/widget_quote_text"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="0dp"
+            android:layout_weight="1"
             android:ellipsize="end"
+            android:gravity="center_vertical|start"
             android:lineSpacingMultiplier="1.35"
-            android:maxLines="5"
+            android:maxLines="6"
             android:textColor="#24241F"
             android:textSize="18sp" />
-
-        <Space
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:paddingTop="6dp">
 
-            <View
+            <TextView
                 android:id="@+id/widget_source_bar"
-                android:layout_width="2.5dp"
+                android:layout_width="3dp"
                 android:layout_height="11dp"
-                android:background="#9A9A8C" />
+                android:background="#9A9A8C"
+                android:text="" />
 
             <TextView
                 android:id="@+id/widget_source_text"

@@ -28,7 +28,7 @@
         <receiver
             android:name=".widget.DailyQuoteWidgetProvider"
             android:exported="true"
-            android:label="漫卷 · 每日名句">
+            android:label="漫卷 · 每日名句 (4×2)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.manjuan.android.ACTION_WIDGET_NEXT" />
@@ -36,6 +36,32 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/daily_quote_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.DailyQuoteSmallWidgetProvider"
+            android:exported="true"
+            android:label="漫卷 · 每日名句 (2×2)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.manjuan.android.ACTION_WIDGET_NEXT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/daily_quote_small_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.DailyQuoteLargeWidgetProvider"
+            android:exported="true"
+            android:label="漫卷 · 每日一诗 (4×4)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.manjuan.android.ACTION_WIDGET_NEXT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/daily_quote_large_widget_info" />
         </receiver>
     </application>
 </manifest>

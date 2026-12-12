@@ -13,27 +13,67 @@ import com.manjuan.android.data.ManJuanDatabase
 import com.manjuan.android.data.PrefsStore
 
 /**
- * 漫卷桌面「每日名句」小组件
+ * 漫卷桌面「每日名句」小组件（支持 4x2 / 2x2 / 4x4 三种桌面规格）
  * 点击卡片直达原诗，点击右上角 ↻ 切换下一句。
  */
-class DailyQuoteWidgetProvider : AppWidgetProvider() {
+open class DailyQuoteWidgetProvider(
+    private val cardWidth: Int = 640,
+    private val cardHeight: Int = 320,
+    private val isLargePoemMode: Boolean = false
+) : AppWidgetProvider() {
 
     companion object {
         const val ACTION_NEXT = "com.manjuan.android.ACTION_WIDGET_NEXT"
 
         fun refreshAll(context: Context) {
             val mgr = AppWidgetManager.getInstance(context)
-            val ids = mgr.getAppWidgetIds(ComponentName(context, DailyQuoteWidgetProvider::class.java))
-            ids.forEach { updateWidget(context, mgr, it) }
+            listOf(
+                Triple(DailyQuoteWidgetProvider::class.java, 640 to 320, false),
+                Triple(DailyQuoteSmallWidgetProvider::class.java, 340 to 340, false),
+                Triple(DailyQuoteLargeWidgetProvider::class.java, 480 to 480, true)
+            ).forEach { (cls, size, largeMode) ->
+                val ids = mgr.getAppWidgetIds(ComponentName(context, cls))
+                ids.forEach { updateWidget(context, mgr, it, cls, size.first, size.second, largeMode) }
+            }
         }
 
-        fun updateWidget(context: Context, manager: AppWidgetManager, widgetId: Int) {
+        fun updateWidget(
+            context: Context,
+            manager: AppWidgetManager,
+            widgetId: Int,
+            providerClass: Class<*> = DailyQuoteWidgetProvider::class.java,
+            w: Int = 640,
+            h: Int = 320,
+            largePoemMode: Boolean = false
+        ) {
             val db = ManJuanDatabase(context)
             val settings = PrefsStore(context).load()
-            val quote = db.getRandomMingju()
-            val text = quote?.content ?: "醉后不知天在水，满船清梦压星河。"
-            val src = if (quote != null) "${quote.author}${quote.poemTitle}" else "唐温如《题龙阳县青草湖》"
-            val poemId = quote?.poemId.orEmpty()
+            var text = "醉后不知天在水，满船清梦压星河。"
+            var src = "唐温如《题龙阳县青草湖》"
+            var poemId = ""
+
+            if (largePoemMode) {
+                val poem = db.getPoems(limit = 60).randomOrNull()
+                if (poem != null && poem.content.length <= 96) {
+                    text = "${poem.title}\n\n${poem.content}"
+                    src = "${poem.dynasty}·${poem.author}"
+                    poemId = poem.id
+                } else {
+                    val quote = db.getRandomMingju()
+                    if (quote != null) {
+                        text = quote.content
+                        src = "${quote.author}${quote.poemTitle}"
+                        poemId = quote.poemId
+                    }
+                }
+            } else {
+                val quote = db.getRandomMingju()
+                if (quote != null) {
+                    text = quote.content
+                    src = "${quote.author}${quote.poemTitle}"
+                    poemId = quote.poemId
+                }
+            }
 
             val bmp = ShareCardRenderer.renderWidgetCard(
                 context = context,
@@ -41,7 +81,9 @@ class DailyQuoteWidgetProvider : AppWidgetProvider() {
                 source = src,
                 paper = settings.paper,
                 font = settings.font,
-                darkMode = settings.darkMode
+                darkMode = settings.darkMode,
+                w = w,
+                h = h
             )
 
             val views = RemoteViews(context.packageName, R.layout.widget_daily_quote)
@@ -59,7 +101,7 @@ class DailyQuoteWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_card_image, openPi)
 
-            val nextIntent = Intent(context, DailyQuoteWidgetProvider::class.java).apply {
+            val nextIntent = Intent(context, providerClass).apply {
                 action = ACTION_NEXT
             }
             val nextPi = PendingIntent.getBroadcast(
@@ -75,7 +117,9 @@ class DailyQuoteWidgetProvider : AppWidgetProvider() {
     }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        appWidgetIds.forEach { updateWidget(context, appWidgetManager, it) }
+        appWidgetIds.forEach {
+            updateWidget(context, appWidgetManager, it, this::class.java, cardWidth, cardHeight, isLargePoemMode)
+        }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -85,3 +129,6 @@ class DailyQuoteWidgetProvider : AppWidgetProvider() {
         }
     }
 }
+
+class DailyQuoteSmallWidgetProvider : DailyQuoteWidgetProvider(340, 340, false)
+class DailyQuoteLargeWidgetProvider : DailyQuoteWidgetProvider(480, 480, true)

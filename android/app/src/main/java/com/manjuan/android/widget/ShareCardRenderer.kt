@@ -141,17 +141,17 @@ object ShareCardRenderer {
         return bmp
     }
 
-    /** 渲染桌面「每日名句」小组件卡片（640x320 ARGB_8888 约 800KB，保留圆角且稳定穿过 Binder IPC） */
+    /** 渲染桌面「每日名句」小组件卡片（支持 2x2 / 4x2 / 4x4 三种规格，单帧控制在 900KB 内确保 Binder 稳定传输） */
     fun renderWidgetCard(
         context: Context,
         quote: String,
         source: String,
         paper: PaperTheme,
         font: CalligraphyFont,
-        darkMode: Boolean
+        darkMode: Boolean,
+        w: Int = 640,
+        h: Int = 320
     ): Bitmap {
-        val w = 640
-        val h = 320
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
 
@@ -188,29 +188,38 @@ object ShareCardRenderer {
         canvas.drawRoundRect(RectF(14f, 14f, w - 14f, h - 14f), 24f, 24f, framePaint)
 
         val tf = loadTypeface(context, font)
+        val isSquare = w == h
+        val baseSize = when {
+            isSquare && w >= 450 -> if (quote.length > 40) 26f else 32f
+            isSquare -> if (quote.length > 20) 22f else 26f
+            else -> if (quote.length > 26) 30f else 35f
+        }
         val quotePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = tf
-            textSize = if (quote.length > 26) 30f else 35f
+            textSize = baseSize
             color = if (darkMode) Color.parseColor("#EFECE2") else Color.parseColor("#24231E")
         }
-        val layout = StaticLayout.Builder.obtain(quote, 0, quote.length, quotePaint, w - 104)
+        val hPad = if (isSquare) 38f else 52f
+        val layout = StaticLayout.Builder.obtain(quote, 0, quote.length, quotePaint, (w - hPad * 2).toInt())
             .setAlignment(Layout.Alignment.ALIGN_CENTER)
-            .setLineSpacing(14f, 1.2f)
+            .setLineSpacing(14f, 1.25f)
             .build()
-        val topY = ((h - layout.height) / 2f - 18f).coerceAtLeast(42f)
+        val topY = ((h - layout.height) / 2f - 18f).coerceAtLeast(36f)
         canvas.save()
-        canvas.translate(52f, topY)
+        canvas.translate(hPad, topY)
         layout.draw(canvas)
         canvas.restore()
 
         // 左下角：出处
         val srcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = tf
-            textSize = 20f
+            textSize = if (isSquare && w < 400) 15f else 19f
             color = if (darkMode) Color.parseColor("#B5C4A8") else Color.parseColor("#5D6146")
             textAlign = Paint.Align.LEFT
         }
-        canvas.drawText("—— $source", 40f, h - 36f, srcPaint)
+        val maxSrcChars = if (isSquare && w < 400) 11 else 20
+        val shortSource = if (source.length > maxSrcChars) source.take(maxSrcChars) + "…" else source
+        canvas.drawText("—— $shortSource", 34f, h - 34f, srcPaint)
 
         // 右下角：朱砂小印「漫卷」
         val sealColor = Color.parseColor("#A63A2B")
@@ -219,12 +228,12 @@ object ShareCardRenderer {
             style = Paint.Style.STROKE
             strokeWidth = 2f
         }
-        val sealRect = RectF(w - 78f, h - 68f, w - 36f, h - 28f)
+        val sealRect = RectF(w - 74f, h - 64f, w - 34f, h - 26f)
         canvas.drawRoundRect(sealRect, 5f, 5f, sealPaint)
         val sealTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = tf
             color = sealColor
-            textSize = 15f
+            textSize = 14f
             textAlign = Paint.Align.CENTER
         }
         canvas.drawText("漫卷", sealRect.centerX(), sealRect.centerY() + 5f, sealTxt)

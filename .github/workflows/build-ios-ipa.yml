@@ -1,0 +1,46 @@
+name: Build iOS IPA
+
+on:
+  push:
+    paths:
+      - "ios/**"
+      - "VERSION"
+      - ".github/workflows/build-ios-ipa.yml"
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+      - name: Build unsigned iOS app
+        working-directory: ios
+        run: |
+          xcodebuild \
+            -project ManJuan.xcodeproj \
+            -scheme ManJuan \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO \
+            build
+      - name: Package ManJuan.ipa
+        working-directory: ios
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/ManJuan.app Payload/
+          zip -qry ManJuan.ipa Payload
+          ls -lh ManJuan.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ManJuan-iOS-IPA
+          path: ios/ManJuan.ipa
+          retention-days: 30

@@ -1,0 +1,108 @@
+name: Release ManJuan (Android + iOS)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  verify-version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate VERSION single source of truth
+        run: |
+          source VERSION
+          echo "VERSION_NAME=${VERSION_NAME}, VERSION_CODE=${VERSION_CODE}"
+          grep -q "MARKETING_VERSION: \"${VERSION_NAME}\"" ios/project.yml
+          grep -q "CURRENT_PROJECT_VERSION: \"${VERSION_CODE}\"" ios/project.yml
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG_VER="${GITHUB_REF_NAME#v}"
+            if [[ "${TAG_VER}" != "${VERSION_NAME}" ]]; then
+              echo "Tag ${GITHUB_REF_NAME} does not match VERSION (${VERSION_NAME})"
+              exit 1
+            fi
+          fi
+
+  build-android:
+    needs: [verify-version]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Build Android Release APK
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > manjuan-release.jks
+          fi
+          chmod +x gradlew
+          ./gradlew assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk ManJuan.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ManJuan-Android
+          path: android/ManJuan.apk
+
+  build-ios:
+    needs: [verify-version]
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate and build unsigned iOS IPA
+        working-directory: ios
+        run: |
+          xcodegen generate
+          xcodebuild \
+            -project ManJuan.xcodeproj \
+            -scheme ManJuan \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO \
+            build
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/ManJuan.app Payload/
+          zip -qry ManJuan.ipa Payload
+          ls -lh ManJuan.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ManJuan-iOS
+          path: ios/ManJuan.ipa
+
+  publish-release:
+    needs: [build-android, build-ios]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          gh release create "$TAG" release-assets/* \
+            --repo "${{ github.repository }}" \
+            --title "漫卷 $TAG" \
+            --generate-notes \
+            --latest

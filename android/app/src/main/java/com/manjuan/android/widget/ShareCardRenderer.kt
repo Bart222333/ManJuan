@@ -1,0 +1,228 @@
+package com.manjuan.android.widget
+
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.*
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import com.manjuan.android.data.CalligraphyFont
+import com.manjuan.android.data.PaperTheme
+
+/**
+ * 古风书刻卡片渲染引擎：
+ * 1) 供「无水印诗词分享签」导出高清长图至系统相册
+ * 2) 供 Android 桌面「每日名句」小组件渲染真书法字体与山水信纸
+ */
+object ShareCardRenderer {
+
+    fun loadTypeface(context: Context, font: CalligraphyFont): Typeface {
+        return try {
+            val path = font.assetPath ?: return Typeface.SERIF
+            Typeface.createFromAsset(context.assets, path)
+        } catch (_: Exception) {
+            Typeface.SERIF
+        }
+    }
+
+    fun loadPaperBitmap(context: Context, paper: PaperTheme, darkMode: Boolean): Bitmap? {
+        return try {
+            val asset = if (darkMode) paper.darkBg else paper.lightBg
+            context.assets.open(asset).use { BitmapFactory.decodeStream(it) }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** 渲染高清无水印诗词分享签 (1080 x 1440) */
+    fun renderShareCard(
+        context: Context,
+        title: String,
+        subtitle: String,
+        body: String,
+        paper: PaperTheme,
+        font: CalligraphyFont,
+        darkMode: Boolean
+    ): Bitmap {
+        val width = 1080
+        val height = 1440
+        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+
+        // 背景宣纸 / 山水信纸
+        val bg = loadPaperBitmap(context, paper, darkMode)
+        if (bg != null) {
+            val src = Rect(0, 0, bg.width, bg.height)
+            val dst = Rect(0, 0, width, height)
+            canvas.drawBitmap(bg, src, dst, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+            bg.recycle()
+        } else {
+            canvas.drawColor(if (darkMode) Color.parseColor("#1D1F1C") else Color.parseColor("#F4F1E6"))
+        }
+
+        // 柔和阅读蒙层确保文字清晰
+        val overlay = Paint().apply {
+            color = if (darkMode) Color.argb(120, 20, 22, 19) else Color.argb(115, 250, 248, 240)
+        }
+        canvas.drawRect(72f, 96f, width - 72f, height - 96f, overlay)
+
+        // 雅致双线边框
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 3f
+            color = if (darkMode) Color.argb(110, 180, 190, 165) else Color.argb(110, 93, 97, 70)
+        }
+        canvas.drawRect(88f, 112f, width - 88f, height - 112f, borderPaint)
+
+        val tf = loadTypeface(context, font)
+        val inkColor = if (darkMode) Color.parseColor("#ECE9DF") else Color.parseColor("#2B2A25")
+        val subColor = if (darkMode) Color.parseColor("#A7B89A") else Color.parseColor("#5D6146")
+
+        // 标题
+        val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = tf
+            textSize = 64f
+            color = inkColor
+        }
+        val titleLayout = StaticLayout.Builder.obtain(title, 0, title.length, titlePaint, width - 240)
+            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .setLineSpacing(12f, 1.15f)
+            .build()
+        canvas.save()
+        canvas.translate(120f, 200f)
+        titleLayout.draw(canvas)
+        canvas.restore()
+
+        // 朝代与作者
+        val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = tf
+            textSize = 36f
+            color = subColor
+            textAlign = Paint.Align.CENTER
+        }
+        val subY = 200f + titleLayout.height + 54f
+        canvas.drawText(subtitle, width / 2f, subY, subPaint)
+
+        // 正文
+        val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = tf
+            textSize = 46f
+            color = inkColor
+        }
+        val trimmedBody = if (body.length > 260) body.take(260) + "……" else body
+        val bodyLayout = StaticLayout.Builder.obtain(trimmedBody, 0, trimmedBody.length, bodyPaint, width - 260)
+            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .setLineSpacing(26f, 1.25f)
+            .build()
+        canvas.save()
+        canvas.translate(130f, subY + 76f)
+        bodyLayout.draw(canvas)
+        canvas.restore()
+
+        // 右下角朱砂小印「漫卷」
+        val sealPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#A63A2B")
+            style = Paint.Style.STROKE
+            strokeWidth = 4f
+        }
+        val sealRect = RectF(width - 210f, height - 230f, width - 134f, height - 154f)
+        canvas.drawRoundRect(sealRect, 8f, 8f, sealPaint)
+        val sealText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = tf
+            color = Color.parseColor("#A63A2B")
+            textSize = 28f
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText("漫卷", sealRect.centerX(), sealRect.centerY() + 10f, sealText)
+
+        return bmp
+    }
+
+    /** 渲染桌面「每日名句」小组件卡片 (840 x 420) */
+    fun renderWidgetCard(
+        context: Context,
+        quote: String,
+        source: String,
+        paper: PaperTheme,
+        font: CalligraphyFont,
+        darkMode: Boolean
+    ): Bitmap {
+        val w = 840
+        val h = 420
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+
+        val clipPath = Path().apply {
+            addRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), 42f, 42f, Path.Direction.CW)
+        }
+        canvas.clipPath(clipPath)
+
+        val bg = loadPaperBitmap(context, paper, darkMode)
+        if (bg != null) {
+            canvas.drawBitmap(bg, Rect(0, 0, bg.width, bg.height), Rect(0, 0, w, h), Paint(Paint.FILTER_BITMAP_FLAG))
+            bg.recycle()
+        } else {
+            canvas.drawColor(if (darkMode) Color.parseColor("#1D1F1C") else Color.parseColor("#F4F1E6"))
+        }
+
+        val overlay = Paint().apply {
+            color = if (darkMode) Color.argb(135, 18, 20, 17) else Color.argb(125, 252, 249, 240)
+        }
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), overlay)
+
+        val tf = loadTypeface(context, font)
+        val quotePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = tf
+            textSize = 44f
+            color = if (darkMode) Color.parseColor("#ECE9DF") else Color.parseColor("#2B2A25")
+        }
+        val layout = StaticLayout.Builder.obtain(quote, 0, quote.length, quotePaint, w - 120)
+            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .setLineSpacing(14f, 1.15f)
+            .build()
+        val topY = ((h - layout.height) / 2f - 22f).coerceAtLeast(48f)
+        canvas.save()
+        canvas.translate(60f, topY)
+        layout.draw(canvas)
+        canvas.restore()
+
+        val srcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = tf
+            textSize = 26f
+            color = if (darkMode) Color.parseColor("#A7B89A") else Color.parseColor("#5D6146")
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText("—— $source", w / 2f, h - 46f, srcPaint)
+
+        return bmp
+    }
+
+    /** 保存高清分享签至系统相册 */
+    fun saveBitmapToGallery(context: Context, bitmap: Bitmap, filename: String): Boolean {
+        return try {
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, "$filename.png")
+                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/ManJuan")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+            }
+            val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                values.clear()
+                values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                context.contentResolver.update(uri, values, null, null)
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+}

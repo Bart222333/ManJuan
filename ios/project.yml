@@ -1,0 +1,68 @@
+name: ManJuan
+options:
+  bundleIdPrefix: com.manjuan
+  deploymentTarget:
+    iOS: "15.0"
+  xcodeVersion: "15.0"
+
+settings:
+  base:
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.9"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: ""
+    PROVISIONING_PROFILE_SPECIFIER: ""
+
+targets:
+  ManJuan:
+    type: application
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: ManJuan
+        excludes:
+          - "**/*.plist"
+          - "**/*.entitlements"
+    dependencies:
+      - sdk: libsqlite3.tbd
+      - target: ManJuanWidget
+        embed: true
+    settings:
+      base:
+        PRODUCT_NAME: ManJuan
+        PRODUCT_BUNDLE_IDENTIFIER: com.manjuan.ios
+        INFOPLIST_FILE: ManJuan/Info.plist
+        CODE_SIGN_ENTITLEMENTS: ManJuan/ManJuan.entitlements
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
+        ENABLE_BITCODE: NO
+
+  ManJuanWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: ManJuanWidget
+        excludes:
+          - "**/*.plist"
+          - "**/*.entitlements"
+      - path: ManJuan/Models.swift
+      - path: ManJuan/ManJuanDatabase.swift
+      - path: ManJuan/Resources/Backgrounds
+        buildPhase: resources
+      - path: ManJuan/Resources/DB
+        buildPhase: resources
+    dependencies:
+      - sdk: libsqlite3.tbd
+    settings:
+      base:
+        PRODUCT_NAME: ManJuanWidget
+        PRODUCT_BUNDLE_IDENTIFIER: com.manjuan.ios.widget
+        INFOPLIST_FILE: ManJuanWidget/Info.plist
+        CODE_SIGN_ENTITLEMENTS: ManJuanWidget/ManJuanWidget.entitlements
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
+        ENABLE_BITCODE: NO
+        SKIP_INSTALL: YES

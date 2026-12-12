@@ -1,0 +1,1070 @@
+package com.manjuan.android.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.manjuan.android.audio.AudioTrack
+import com.manjuan.android.audio.PlayerState
+import com.manjuan.android.audio.PoetryAudioPlayer
+import com.manjuan.android.data.*
+import com.manjuan.android.network.GuwendaoClient
+import com.manjuan.android.sync.WebDavSyncManager
+import com.manjuan.android.widget.DailyQuoteWidgetProvider
+import com.manjuan.android.widget.ShareCardRenderer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * 方案 A 主界面四大底栏模块：
+ * 1) 文库（顶部六大频道：推荐 / 诗文 / 名句 / 古籍 / 作者 / 字词 + 全局离线/在线搜索）
+ * 2) 听诗（名家朗读播放器与诗单队列）
+ * 3) 书架（在读古籍续读、自定义诗单、阅读历史）
+ * 4) 我的（3 套书刻字体、9 套昼夜山水信纸、WebDAV 同步、剪贴板导入导出、更新检测）
+ */
+@Composable
+fun WenkuTab(
+    db: ManJuanDatabase,
+    client: GuwendaoClient,
+    settings: AppSettings,
+    fontFamily: FontFamily,
+    onOpenPoem: (String) -> Unit,
+    onOpenBook: (Book) -> Unit,
+    onOpenAuthor: (Author) -> Unit,
+    onPlayAudio: (AudioTrack) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val pal = paletteFor(settings.darkMode)
+
+    val channels = listOf("推荐", "诗文", "名句", "古籍", "作者", "字词")
+    var selectedChannel by remember { mutableStateOf("推荐") }
+    var searchQuery by remember { mutableStateOf("") }
+    var onlineSearchResults by remember { mutableStateOf<List<Poem>>(emptyList()) }
+    var searchingOnline by remember { mutableStateOf(false) }
+
+    // 推荐流
+    var recPoems by remember { mutableStateOf(db.getPoems(limit = 40)) }
+    var refreshingRec by remember { mutableStateOf(false) }
+
+    // 诗文选集筛选
+    val collections = listOf("全部", "唐诗三百首", "宋词三百首", "小学必背", "初中必背", "高中必背", "诗经", "楚辞", "乐府")
+    var selectedCollection by remember { mutableStateOf("唐诗三百首") }
+    val filteredPoems = remember(selectedCollection, searchQuery) {
+        if (searchQuery.isNotBlank()) db.searchPoems(searchQuery)
+        else db.getPoems(collection = selectedCollection, limit = 120)
+    }
+
+    // 名句主题
+    val mingjuThemes = listOf("精选", "抒情", "四季", "山水", "励志", "哲理")
+    var selectedMjTheme by remember { mutableStateOf("精选") }
+    val mingjuList = remember(selectedMjTheme, searchQuery) {
+        if (searchQuery.isNotBlank()) db.searchMingju(searchQuery)
+        else db.getMingju(theme = selectedMjTheme, limit = 120)
+    }
+
+    // 古籍四部
+    val bookCats = listOf("全部", "经部", "史部", "子部", "集部")
+    var selectedBookCat by remember { mutableStateOf("全部") }
+    val booksList = remember(selectedBookCat, searchQuery) {
+        db.getBooks(category = selectedBookCat, query = searchQuery)
+    }
+
+    // 作者朝代
+    val dynasties = remember { listOf("全部") + db.getAuthorDynasties() }
+    var selectedDynasty by remember { mutableStateOf("唐代") }
+    val authorsList = remember(selectedDynasty, searchQuery) {
+        db.getAuthors(dynasty = if (searchQuery.isNotBlank()) null else selectedDynasty, query = searchQuery)
+    }
+
+    // 字词
+    var ziciList by remember { mutableStateOf(db.getZiciList()) }
+    var ziciSearching by remember { mutableStateOf(false) }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        // 顶部全局搜索框
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 6.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(pal.card)
+                .border(1.dp, pal.cardBorder, RoundedCornerShape(22.dp))
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.Search, contentDescription = null, tint = pal.inkMuted, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            androidx.compose.foundation.text.BasicTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                singleLine = true,
+                textStyle = LocalTextStyle.current.copy(color = pal.ink, fontSize = 14.sp),
+                modifier = Modifier.weight(1f).padding(vertical = 6.dp),
+                decorationBox = { inner ->
+                    if (searchQuery.isEmpty()) {
+                        Text("搜诗文、名句、古籍、作者、字词...", fontSize = 13.sp, color = pal.inkMuted)
+                    }
+                    inner()
+                }
+            )
+            if (searchQuery.isNotBlank()) {
+                Text(
+                    text = if (selectedChannel == "字词") "在线查词" else "在线搜",
+                    fontSize = 12.sp,
+                    color = pal.accent,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable {
+                            val q = searchQuery.trim()
+                            if (selectedChannel == "字词") {
+                                ziciSearching = true
+                                scope.launch {
+                                    val res = client.fetchZici(q)
+                                    if (res != null) {
+                                        db.upsertZici(res)
+                                        ziciList = db.getZiciList(q)
+                                    } else {
+                                        Toast.makeText(context, "未查到「$q」释义", Toast.LENGTH_SHORT).show()
+                                    }
+                                    ziciSearching = false
+                                }
+                            } else {
+                                searchingOnline = true
+                                scope.launch {
+                                    val list = client.searchOnlinePoems(q)
+                                    list.forEach { if (db.getPoemById(it.id) == null) db.upsertPoem(it) }
+                                    onlineSearchResults = list
+                                    searchingOnline = false
+                                }
+                            }
+                        }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+                Icon(
+                    Icons.Default.Close,
+                    contentDescription = "清除",
+                    tint = pal.inkMuted,
+                    modifier = Modifier.size(18.dp).clickable {
+                        searchQuery = ""
+                        onlineSearchResults = emptyList()
+                        ziciList = db.getZiciList()
+                    }
+                )
+            }
+        }
+
+        // 顶部六大频道栏（1:1 复刻古文岛）
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            channels.forEach { ch ->
+                val selected = selectedChannel == ch
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .clickable { selectedChannel = ch }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = ch,
+                        fontFamily = fontFamily,
+                        fontSize = if (selected) 16.sp else 15.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                        color = if (selected) pal.accent else pal.inkMuted
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Box(
+                        modifier = Modifier
+                            .width(20.dp)
+                            .height(2.5.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(if (selected) pal.accent else Color.Transparent)
+                    )
+                }
+            }
+        }
+
+        HorizontalDivider(color = pal.cardBorder.copy(alpha = 0.6f))
+
+        // 在线搜索结果优先展示条
+        if (searchingOnline) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = pal.accent)
+        }
+        if (onlineSearchResults.isNotEmpty() && searchQuery.isNotBlank()) {
+            LazyColumn(
+                contentPadding = PaddingValues(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                item {
+                    Text("古文岛在线检索结果 (${onlineSearchResults.size})", fontSize = 12.sp, color = pal.accent, fontWeight = FontWeight.Bold)
+                }
+                items(onlineSearchResults) { poem ->
+                    PoemListCard(poem, pal, fontFamily, onClick = { onOpenPoem(poem.id) }, onPlay = {
+                        onPlayAudio(AudioTrack(poem.id, poem.title, "${poem.dynasty}·${poem.author}", poem.audioUrl, poem.content))
+                    })
+                }
+            }
+            return
+        }
+
+        // 各频道内容
+        when (selectedChannel) {
+            "推荐" -> {
+                LazyColumn(
+                    contentPadding = PaddingValues(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("每日雅读 · 离线优先", fontSize = 12.sp, color = pal.inkMuted)
+                            Text(
+                                text = if (refreshingRec) "刷新中..." else "↻ 刷新在线推荐",
+                                fontSize = 12.sp,
+                                color = pal.accent,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clickable(enabled = !refreshingRec) {
+                                    refreshingRec = true
+                                    scope.launch {
+                                        val live = client.fetchRecommendations((1..5).random())
+                                        if (live.isNotEmpty()) {
+                                            live.forEach { if (db.getPoemById(it.id) == null) db.upsertPoem(it) }
+                                            recPoems = live
+                                        } else {
+                                            recPoems = db.getPoems(limit = 40).shuffled()
+                                        }
+                                        refreshingRec = false
+                                    }
+                                }
+                            )
+                        }
+                    }
+                    items(recPoems) { poem ->
+                        PoemListCard(poem, pal, fontFamily, onClick = { onOpenPoem(poem.id) }, onPlay = {
+                            onPlayAudio(AudioTrack(poem.id, poem.title, "${poem.dynasty}·${poem.author}", poem.audioUrl, poem.content))
+                        })
+                    }
+                }
+            }
+
+            "诗文" -> {
+                Column(Modifier.fillMaxSize()) {
+                    ChipRow(collections, selectedCollection, pal) { selectedCollection = it }
+                    LazyColumn(
+                        contentPadding = PaddingValues(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(filteredPoems) { poem ->
+                            PoemListCard(poem, pal, fontFamily, onClick = { onOpenPoem(poem.id) }, onPlay = {
+                                onPlayAudio(AudioTrack(poem.id, poem.title, "${poem.dynasty}·${poem.author}", poem.audioUrl, poem.content))
+                            })
+                        }
+                    }
+                }
+            }
+
+            "名句" -> {
+                Column(Modifier.fillMaxSize()) {
+                    ChipRow(mingjuThemes, selectedMjTheme, pal) { selectedMjTheme = it }
+                    LazyColumn(
+                        contentPadding = PaddingValues(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(mingjuList) { mj ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(pal.card)
+                                    .border(1.dp, pal.cardBorder, RoundedCornerShape(14.dp))
+                                    .clickable { if (mj.poemId.isNotBlank()) onOpenPoem(mj.poemId) }
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(mj.content, fontFamily = fontFamily, fontSize = 17.sp, lineHeight = 26.sp, color = pal.ink)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("—— ${mj.author}${mj.poemTitle}", fontSize = 12.sp, color = pal.inkMuted, modifier = Modifier.weight(1f))
+                                    Text(
+                                        text = "制签",
+                                        fontSize = 12.sp,
+                                        color = pal.accent,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.clickable {
+                                            scope.launch {
+                                                val ok = withContext(Dispatchers.IO) {
+                                                    val bmp = ShareCardRenderer.renderShareCard(
+                                                        context, "名句赏析", "${mj.author}${mj.poemTitle}", mj.content,
+                                                        settings.paper, settings.font, settings.darkMode
+                                                    )
+                                                    val saved = ShareCardRenderer.saveBitmapToGallery(context, bmp, "漫卷名句_${System.currentTimeMillis()}")
+                                                    bmp.recycle()
+                                                    saved
+                                                }
+                                                Toast.makeText(context, if (ok) "名句分享签已存相册" else "保存失败", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            "古籍" -> {
+                Column(Modifier.fillMaxSize()) {
+                    ChipRow(bookCats, selectedBookCat, pal) { selectedBookCat = it }
+                    LazyColumn(
+                        contentPadding = PaddingValues(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(booksList) { book ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(pal.card)
+                                    .border(1.dp, pal.cardBorder, RoundedCornerShape(14.dp))
+                                    .clickable { onOpenBook(book) }
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 44.dp, height = 56.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(pal.accent.copy(alpha = 0.16f))
+                                        .border(1.dp, pal.accent.copy(alpha = 0.4f), RoundedCornerShape(6.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = book.title.take(4),
+                                        fontFamily = fontFamily,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = pal.accent,
+                                        maxLines = 2
+                                    )
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(book.title, fontFamily = fontFamily, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = pal.ink)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            text = if (book.isCached) "已离线" else book.category,
+                                            fontSize = 10.sp,
+                                            color = if (book.isCached) pal.translateGreen else pal.inkMuted,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(pal.accent.copy(alpha = 0.12f))
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                    if (book.intro.isNotBlank()) {
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(book.intro, fontSize = 12.sp, color = pal.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            "作者" -> {
+                Column(Modifier.fillMaxSize()) {
+                    ChipRow(dynasties, selectedDynasty, pal) { selectedDynasty = it }
+                    LazyColumn(
+                        contentPadding = PaddingValues(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(authorsList) { author ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(pal.card)
+                                    .border(1.dp, pal.cardBorder, RoundedCornerShape(14.dp))
+                                    .clickable { onOpenAuthor(author) }
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .background(pal.accent.copy(alpha = 0.18f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(author.name.take(1), fontFamily = fontFamily, fontWeight = FontWeight.Bold, color = pal.accent)
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("${author.name}  〔${author.dynasty}〕", fontFamily = fontFamily, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = pal.ink)
+                                    if (author.bio.isNotBlank()) {
+                                        Spacer(Modifier.height(3.dp))
+                                        Text(author.bio, fontSize = 12.sp, color = pal.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            "字词" -> {
+                Column(Modifier.fillMaxSize()) {
+                    if (ziciSearching) LinearProgressIndicator(Modifier.fillMaxWidth(), color = pal.accent)
+                    LazyColumn(
+                        contentPadding = PaddingValues(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        item {
+                            Text("输入任意古汉语字词点上方「在线查词」即可直连古文岛词典并离线缓存", fontSize = 12.sp, color = pal.inkMuted)
+                        }
+                        items(ziciList) { z ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(pal.card)
+                                    .border(1.dp, pal.cardBorder, RoundedCornerShape(14.dp))
+                                    .padding(14.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(z.term, fontFamily = fontFamily, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = pal.accent)
+                                    if (z.pinyin.isNotBlank()) {
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(z.pinyin, fontSize = 13.sp, color = pal.inkMuted)
+                                    }
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text(z.definition, fontSize = 13.sp, lineHeight = 20.sp, color = pal.ink)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChipRow(items: List<String>, selected: String, pal: ManJuanPalette, onSelect: (String) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        items.forEach { item ->
+            val active = item == selected
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (active) pal.accent else pal.card)
+                    .border(1.dp, if (active) pal.accent else pal.cardBorder, RoundedCornerShape(16.dp))
+                    .clickable { onSelect(item) }
+                    .padding(horizontal = 12.dp, vertical = 5.dp)
+            ) {
+                Text(item, fontSize = 12.sp, color = if (active) Color.White else pal.ink)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PoemListCard(
+    poem: Poem,
+    pal: ManJuanPalette,
+    fontFamily: FontFamily,
+    onClick: () -> Unit,
+    onPlay: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(pal.card)
+            .border(1.dp, pal.cardBorder, RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(15.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = poem.title,
+                fontFamily = fontFamily,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                color = pal.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                Icons.Default.PlayCircleOutline,
+                contentDescription = "朗读",
+                tint = pal.accent,
+                modifier = Modifier.size(22.dp).clickable(onClick = onPlay)
+            )
+        }
+        Text("〔${poem.dynasty}〕${poem.author}", fontSize = 12.sp, color = pal.inkMuted)
+        Text(
+            text = poem.content,
+            fontFamily = fontFamily,
+            fontSize = 15.sp,
+            lineHeight = 24.sp,
+            color = pal.ink,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/** 底部 Tab 2：听诗 */
+@Composable
+fun ListenTab(
+    db: ManJuanDatabase,
+    player: PoetryAudioPlayer,
+    playerState: PlayerState,
+    settings: AppSettings,
+    fontFamily: FontFamily
+) {
+    val pal = paletteFor(settings.darkMode)
+    val audioPoems = remember { db.getPoemsWithAudio(60).ifEmpty { db.getPoems(limit = 30) } }
+    val tracks = remember(audioPoems) {
+        audioPoems.map { p ->
+            AudioTrack(
+                id = p.id,
+                title = p.title,
+                author = "${p.dynasty}·${p.author}",
+                audioUrl = p.audioUrl.ifBlank { p.appreciationAudioUrl },
+                fallbackText = p.content
+            )
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text("名家听诗", fontFamily = fontFamily, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = pal.ink)
+
+        // 播放器大卡片
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(pal.card)
+                .border(1.dp, pal.cardBorder, RoundedCornerShape(18.dp))
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = playerState.current?.title ?: "点击下方诗目开始听诗",
+                fontFamily = fontFamily,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = pal.ink
+            )
+            Text(
+                text = playerState.current?.author ?: "优先播古文岛名家 MP3，无录音自动系统朗读",
+                fontSize = 13.sp,
+                color = pal.inkMuted
+            )
+            Text(playerState.statusText, fontSize = 12.sp, color = pal.accent)
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = { player.playPrev() }) {
+                    Icon(Icons.Default.SkipPrevious, contentDescription = "上一首", tint = pal.ink, modifier = Modifier.size(32.dp))
+                }
+                IconButton(
+                    onClick = {
+                        if (playerState.current == null && tracks.isNotEmpty()) {
+                            player.playTrack(tracks.first(), tracks)
+                        } else {
+                            player.togglePlayPause()
+                        }
+                    },
+                    modifier = Modifier.size(56.dp).clip(CircleShape).background(pal.accent)
+                ) {
+                    Icon(
+                        if (playerState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = "播放/暂停",
+                        tint = Color.White,
+                        modifier = Modifier.size(32.dp)
+                    )
+                }
+                IconButton(onClick = { player.playNext() }) {
+                    Icon(Icons.Default.SkipNext, contentDescription = "下一首", tint = pal.ink, modifier = Modifier.size(32.dp))
+                }
+            }
+
+            OutlinedButton(
+                onClick = { player.cycleSpeed() },
+                border = BorderStroke(1.dp, pal.cardBorder)
+            ) {
+                Text("语速 ${playerState.speed}x", color = pal.accent, fontSize = 12.sp)
+            }
+        }
+
+        Text("精选朗读诗单 (${tracks.size})", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.accent)
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(tracks) { tr ->
+                val isCurrent = playerState.current?.id == tr.id
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isCurrent) pal.accent.copy(alpha = 0.14f) else pal.card)
+                        .border(1.dp, pal.cardBorder, RoundedCornerShape(12.dp))
+                        .clickable { player.playTrack(tr, tracks) }
+                        .padding(12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(tr.title, fontFamily = fontFamily, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = pal.ink)
+                        Text(tr.author, fontSize = 12.sp, color = pal.inkMuted)
+                    }
+                    Text(
+                        text = if (tr.audioUrl.isNotBlank()) "名家 MP3" else "TTS 朗读",
+                        fontSize = 11.sp,
+                        color = if (isCurrent) pal.sealRed else pal.accent
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 底部 Tab 3：书架（在读古籍 + 自定义诗单 + 最近历史） */
+@Composable
+fun ShelfTab(
+    db: ManJuanDatabase,
+    settings: AppSettings,
+    fontFamily: FontFamily,
+    onOpenPoem: (String) -> Unit,
+    onResumeBook: (String, String) -> Unit
+) {
+    val pal = paletteFor(settings.darkMode)
+    var refreshKey by remember { mutableIntStateOf(0) }
+    val folders = remember(refreshKey) { db.getFolders() }
+    var activeFolderId by remember { mutableStateOf("default") }
+    val favs = remember(refreshKey, activeFolderId) { db.getFavorites(activeFolderId) }
+    val bookProgress = remember(refreshKey) { db.getBookProgressList() }
+    val history = remember(refreshKey) { db.getHistory(20) }
+
+    var showNewFolder by remember { mutableStateOf(false) }
+    var newFolderName by remember { mutableStateOf("") }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("我的书架", fontFamily = fontFamily, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = pal.ink)
+                TextButton(onClick = { showNewFolder = true }) {
+                    Text("+ 新建诗单", color = pal.accent, fontSize = 13.sp)
+                }
+            }
+        }
+
+        if (bookProgress.isNotEmpty()) {
+            item { Text("在读古籍", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.accent) }
+            items(bookProgress) { prog ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(pal.card)
+                        .border(1.dp, pal.cardBorder, RoundedCornerShape(12.dp))
+                        .clickable { onResumeBook(prog.bookId, prog.chapterId) }
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(prog.bookTitle, fontFamily = fontFamily, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = pal.ink)
+                        Text("读至：${prog.chapterTitle}", fontSize = 12.sp, color = pal.inkMuted)
+                    }
+                    Text("续读 ›", color = pal.accent, fontSize = 13.sp)
+                }
+            }
+        }
+
+        item {
+            Text("我的诗单", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.accent)
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                folders.forEach { f ->
+                    val active = f.id == activeFolderId
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (active) pal.accent else pal.card)
+                            .border(1.dp, pal.cardBorder, RoundedCornerShape(14.dp))
+                            .clickable { activeFolderId = f.id }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text("${f.name} (${f.count})", fontSize = 12.sp, color = if (active) Color.White else pal.ink)
+                    }
+                }
+            }
+        }
+
+        if (favs.isEmpty()) {
+            item {
+                Text("当前诗单暂无收藏，在诗文详情页点右上角书签即可收入囊中。", fontSize = 13.sp, color = pal.inkMuted)
+            }
+        } else {
+            items(favs) { fav ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(pal.card)
+                        .border(1.dp, pal.cardBorder, RoundedCornerShape(12.dp))
+                        .clickable { if (fav.itemType == "poem") onOpenPoem(fav.itemId) }
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column {
+                        Text(fav.title, fontFamily = fontFamily, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = pal.ink)
+                        Text(fav.subtitle, fontSize = 12.sp, color = pal.inkMuted)
+                    }
+                    Text("赏读 ›", fontSize = 12.sp, color = pal.accent)
+                }
+            }
+        }
+
+        if (history.isNotEmpty()) {
+            item { Text("最近阅读足迹", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.accent) }
+            items(history.take(10)) { h ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(pal.card.copy(alpha = 0.7f))
+                        .clickable { if (h.itemType == "poem") onOpenPoem(h.itemId) }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(h.title, fontFamily = fontFamily, fontSize = 14.sp, color = pal.ink)
+                    Text(h.subtitle, fontSize = 12.sp, color = pal.inkMuted)
+                }
+            }
+        }
+    }
+
+    if (showNewFolder) {
+        AlertDialog(
+            onDismissRequest = { showNewFolder = false },
+            title = { Text("新建诗单") },
+            text = {
+                OutlinedTextField(
+                    value = newFolderName,
+                    onValueChange = { newFolderName = it },
+                    placeholder = { Text("例如：川西山水行 / 深夜闲读") },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (newFolderName.isNotBlank()) {
+                        activeFolderId = db.createFolder(newFolderName)
+                        newFolderName = ""
+                        refreshKey++
+                    }
+                    showNewFolder = false
+                }) { Text("创建") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNewFolder = false }) { Text("取消") }
+            }
+        )
+    }
+}
+
+/** 底部 Tab 4：我的（3 套书刻字体 + 9 套信纸 + WebDAV 同步 + 剪贴板备份 + 更新检查） */
+@Composable
+fun MineTab(
+    db: ManJuanDatabase,
+    settings: AppSettings,
+    fontFamily: FontFamily,
+    onUpdateSettings: (AppSettings) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val pal = paletteFor(settings.darkMode)
+    val syncMgr = remember { WebDavSyncManager() }
+    val stats = remember { db.getDatabaseStats() }
+
+    var webDavUrl by remember(settings.webDavUrl) { mutableStateOf(settings.webDavUrl) }
+    var webDavUser by remember(settings.webDavUser) { mutableStateOf(settings.webDavUser) }
+    var webDavPass by remember(settings.webDavPassword) { mutableStateOf(settings.webDavPassword) }
+    var syncStatus by remember { mutableStateOf("") }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text("漫卷 · 设置", fontFamily = fontFamily, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = pal.ink)
+
+        // 1. 宣纸日间 / 墨韵夜间 + 字号
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(pal.card)
+                .border(1.dp, pal.cardBorder, RoundedCornerShape(14.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("墨韵夜间模式", fontFamily = fontFamily, fontSize = 15.sp, color = pal.ink)
+                Switch(
+                    checked = settings.darkMode,
+                    onCheckedChange = {
+                        onUpdateSettings(settings.copy(darkMode = it))
+                        DailyQuoteWidgetProvider.refreshAll(context)
+                    }
+                )
+            }
+            Text("正文字号：${settings.fontSizeSp.toInt()} sp", fontSize = 13.sp, color = pal.inkMuted)
+            Slider(
+                value = settings.fontSizeSp,
+                onValueChange = { onUpdateSettings(settings.copy(fontSizeSp = it)) },
+                valueRange = 15f..26f
+            )
+        }
+
+        // 2. 书刻字体切换
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(pal.card)
+                .border(1.dp, pal.cardBorder, RoundedCornerShape(14.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("书刻字体（内置官方同款 3 套）", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.accent)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CalligraphyFont.entries.forEach { f ->
+                    val active = settings.font == f
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (active) pal.accent else pal.bgFallback)
+                            .border(1.dp, pal.cardBorder, RoundedCornerShape(12.dp))
+                            .clickable {
+                                onUpdateSettings(settings.copy(font = f))
+                                DailyQuoteWidgetProvider.refreshAll(context)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text(f.displayName, fontSize = 13.sp, color = if (active) Color.White else pal.ink)
+                    }
+                }
+            }
+        }
+
+        // 3. 9 套昼夜山水信纸
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(pal.card)
+                .border(1.dp, pal.cardBorder, RoundedCornerShape(14.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("古风山水信纸（9 套昼夜主题）", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.accent)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PaperTheme.entries.forEach { p ->
+                    val active = settings.paper == p
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (active) pal.accent else pal.bgFallback)
+                            .border(1.dp, pal.cardBorder, RoundedCornerShape(12.dp))
+                            .clickable {
+                                onUpdateSettings(settings.copy(paper = p))
+                                DailyQuoteWidgetProvider.refreshAll(context)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text(p.displayName, fontSize = 13.sp, color = if (active) Color.White else pal.ink)
+                    }
+                }
+            }
+        }
+
+        // 4. WebDAV 与 JSON 跨端同步
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(pal.card)
+                .border(1.dp, pal.cardBorder, RoundedCornerShape(14.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("跨端同步（WebDAV / NAS & 剪贴板 JSON）", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.accent)
+            OutlinedTextField(
+                value = webDavUrl,
+                onValueChange = { webDavUrl = it },
+                label = { Text("WebDAV 目录地址 (如 NAS/坚果云)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = webDavUser,
+                    onValueChange = { webDavUser = it },
+                    label = { Text("账号") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = webDavPass,
+                    onValueChange = { webDavPass = it },
+                    label = { Text("密码") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        onUpdateSettings(settings.copy(webDavUrl = webDavUrl, webDavUser = webDavUser, webDavPassword = webDavPass))
+                        scope.launch {
+                            syncStatus = "正在上传至 WebDAV..."
+                            val res = syncMgr.uploadJson(webDavUrl, webDavUser, webDavPass, db.exportUserDataJson())
+                            syncStatus = res.getOrElse { it.message ?: "上传失败" }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = pal.accent),
+                    modifier = Modifier.weight(1f)
+                ) { Text("上传同步", fontSize = 12.sp) }
+                OutlinedButton(
+                    onClick = {
+                        onUpdateSettings(settings.copy(webDavUrl = webDavUrl, webDavUser = webDavUser, webDavPassword = webDavPass))
+                        scope.launch {
+                            syncStatus = "正在从 WebDAV 拉取..."
+                            val res = syncMgr.downloadJson(webDavUrl, webDavUser, webDavPass)
+                            syncStatus = res.fold(
+                                onSuccess = {
+                                    val (f, p) = db.importUserDataJson(it)
+                                    "已同步合并：$f 条收藏、$p 条古籍进度"
+                                },
+                                onFailure = { it.message ?: "拉取失败" }
+                            )
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text("拉取合并", color = pal.accent, fontSize = 12.sp) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("ManJuanSync", db.exportUserDataJson()))
+                        Toast.makeText(context, "已导出同步 JSON 到剪贴板", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text("导出到剪贴板", color = pal.ink, fontSize = 12.sp) }
+                OutlinedButton(
+                    onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        val text = cm.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+                        if (text.contains("manjuan-sync-v1")) {
+                            val (f, p) = db.importUserDataJson(text)
+                            Toast.makeText(context, "已导入 $f 条收藏、$p 条古籍进度", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(context, "剪贴板中无有效的漫卷同步 JSON", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text("从剪贴板导入", color = pal.ink, fontSize = 12.sp) }
+            }
+            if (syncStatus.isNotBlank()) {
+                Text(syncStatus, fontSize = 12.sp, color = pal.translateGreen)
+            }
+        }
+
+        // 5. 本地离线库统计与小组件刷新
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(pal.card)
+                .border(1.dp, pal.cardBorder, RoundedCornerShape(14.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text("离线文库状态", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.accent)
+            val sizeMb = String.format("%.2f", stats.third / (1024.0 * 1024.0))
+            Text("已缓存诗文 ${stats.first} 篇 · 古籍章节 ${stats.second} 章 · 占用 $sizeMb MB", fontSize = 12.sp, color = pal.inkMuted)
+            TextButton(onClick = {
+                DailyQuoteWidgetProvider.refreshAll(context)
+                Toast.makeText(context, "已刷新桌面「每日名句」小组件", Toast.LENGTH_SHORT).show()
+            }) {
+                Text("立即刷新桌面每日名句小组件", color = pal.accent, fontSize = 12.sp)
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}

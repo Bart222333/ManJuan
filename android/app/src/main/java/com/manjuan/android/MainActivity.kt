@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
         intent?.getStringExtra("open_poem_id")?.takeIf { it.isNotBlank() }?.let {
             launchPoemId.value = it
         }
+        com.manjuan.android.widget.DailyQuoteWidgetProvider.refreshAll(this)
 
         setContent {
             ManJuanRootApp()

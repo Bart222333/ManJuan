@@ -3,13 +3,18 @@ package com.manjuan.android
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -20,6 +25,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -104,7 +111,8 @@ class MainActivity : ComponentActivity() {
                         ?: Author(id = aid, name = name)
                     activePoemId = null
                     activeAuthor = found
-                }
+                },
+                onRequestSaveGallery = { /* 新版系统走 MediaStore 无需授权，保留接口兼容低版本 */ }
             )
             return
         }
@@ -128,7 +136,7 @@ class MainActivity : ComponentActivity() {
         if (activeAuthor != null) {
             val author = activeAuthor!!
             var detailAuthor by remember(author.id) { mutableStateOf(author) }
-            val authorPoems = remember(author.name) { db.getPoemsByAuthor(author.name) }
+            var authorPoems by remember(author.name) { mutableStateOf(db.getPoemsByAuthor(author.name)) }
             LaunchedEffect(author.id) {
                 if (author.id.isNotBlank() && !author.isFullFetched) {
                     client.fetchAuthorDetail(author.id)?.let { (bio, avatar) ->
@@ -143,25 +151,78 @@ class MainActivity : ComponentActivity() {
                         IconButton(onClick = { activeAuthor = null }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", tint = pal.ink)
                         }
-                        Text("${detailAuthor.name}  〔${detailAuthor.dynasty}〕", fontFamily = fontFamily, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = pal.ink)
-                    }
-                    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        item {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(pal.card).padding(16.dp)
+                        Text(detailAuthor.name, fontFamily = fontFamily, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = pal.ink)
+                        if (detailAuthor.dynasty.isNotBlank()) {
+                            Spacer(Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(pal.inkMuted.copy(alpha = 0.15f))
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
                             ) {
-                                Text("人物小传", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.accent)
-                                Spacer(Modifier.height(6.dp))
-                                Text(detailAuthor.bio.ifBlank { "暂无简介" }, fontFamily = fontFamily, fontSize = 15.sp, lineHeight = 24.sp, color = pal.ink)
+                                Text(detailAuthor.dynasty, fontSize = 11.sp, color = pal.inkMuted)
                             }
                         }
-                        item { Text("本地收录名篇 (${authorPoems.size})", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.accent) }
+                    }
+                    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        // 人物小传卡片：头像居左 + 小传（参照原作作者详情页）
+                        item {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(pal.card)
+                                    .border(1.dp, pal.cardBorder, RoundedCornerShape(14.dp))
+                                    .padding(16.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                NetworkImageOrFallback(
+                                    url = detailAuthor.avatarUrl,
+                                    fallbackText = detailAuthor.name.take(1),
+                                    fallbackBg = pal.accent.copy(alpha = 0.16f),
+                                    fallbackFg = pal.accent,
+                                    modifier = Modifier.size(52.dp).clip(CircleShape)
+                                )
+                                Spacer(Modifier.width(14.dp))
+                                Column {
+                                    Text("人物小传", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.accent)
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        detailAuthor.bio.ifBlank { "暂无简介" },
+                                        fontFamily = fontFamily,
+                                        fontSize = 15.sp,
+                                        lineHeight = 24.sp,
+                                        color = pal.ink
+                                    )
+                                }
+                            }
+                        }
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("本地收录名篇 (${authorPoems.size})", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.accent)
+                            }
+                        }
+                        item {
+                            if (authorPoems.isEmpty()) {
+                                Text(
+                                    "本地尚未收录该作者名篇，联网解析古文岛后可入库阅读。",
+                                    fontSize = 12.sp,
+                                    color = pal.inkMuted,
+                                    modifier = Modifier.padding(vertical = 8.dp)
+                                )
+                            }
+                        }
                         items(authorPoems) { p ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(pal.card)
+                                    .border(1.dp, pal.cardBorder, RoundedCornerShape(12.dp))
                                     .clickable {
                                         activeAuthor = null
                                         activePoemId = p.id
@@ -169,7 +230,8 @@ class MainActivity : ComponentActivity() {
                                     .padding(14.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text(p.title, fontFamily = fontFamily, fontSize = 16.sp, color = pal.ink)
+                                Text(p.title, fontFamily = fontFamily, fontSize = 16.sp, color = pal.ink, modifier = Modifier.weight(1f))
+                                Spacer(Modifier.width(8.dp))
                                 Text("赏读 ›", fontSize = 12.sp, color = pal.accent)
                             }
                         }
@@ -192,6 +254,11 @@ class MainActivity : ComponentActivity() {
                             onOpenPoem = { activePoemId = it },
                             onOpenBook = { activeBook = it to null },
                             onOpenAuthor = { activeAuthor = it },
+                            onOpenAuthorId = { aid, name ->
+                                activePoemId = null
+                                activeAuthor = db.getAuthors(query = name, limit = 1).firstOrNull()
+                                    ?: Author(id = aid, name = name)
+                            },
                             onPlayAudio = { track ->
                                 audioPlayer.playTrack(track)
                                 bottomTab = "listen"
@@ -252,11 +319,20 @@ class MainActivity : ComponentActivity() {
         pal: ManJuanPalette,
         onClick: () -> Unit
     ) {
+        val interaction = remember { mutableStateOf(false) }
+        val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+        LaunchedEffect(source) { source.interactions.collect { interaction.value = it is androidx.compose.foundation.interaction.PressInteraction.Press } }
+        val scale by animateFloatAsState(if (interaction.value) 0.9f else 1f, label = "tabScale")
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
                 .clip(RoundedCornerShape(10.dp))
-                .clickable(onClick = onClick)
+                .scale(scale)
+                .clickable(
+                    interactionSource = source,
+                    indication = null,
+                    onClick = onClick
+                )
                 .padding(horizontal = 16.dp, vertical = 4.dp)
         ) {
             Icon(icon, contentDescription = label, tint = if (selected) pal.accent else pal.inkMuted, modifier = Modifier.size(22.dp))

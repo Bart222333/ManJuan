@@ -42,7 +42,11 @@ struct ContentView: View {
         PaperBackgroundView(settings: settings) {
             VStack(spacing: 0) {
                 if let pid = activePoemId {
-                    PoemDetailView(poemId: pid, onBack: { activePoemId = nil })
+                    PoemDetailView(poemId: pid, onBack: { activePoemId = nil }, onOpenAuthor: { aid, name in
+                        activePoemId = nil
+                        activeAuthor = ManJuanDatabase.shared.getAuthors(query: name, limit: 1).first
+                            ?? Author(id: aid, name: name)
+                    })
                 } else if let book = activeBook {
                     BookReaderView(book: book, initialChapterId: activeBookChapterId, onBack: {
                         activeBook = nil
@@ -112,7 +116,9 @@ struct ContentView: View {
 
     private func tabBtn(idx: Int, icon: String, title: String, pal: ManJuanPalette) -> some View {
         Button {
-            selectedTab = idx
+            withAnimation(.easeInOut(duration: 0.18)) {
+                selectedTab = idx
+            }
         } label: {
             VStack(spacing: 3) {
                 Image(systemName: selectedTab == idx ? "\(icon).fill" : icon)
@@ -121,8 +127,11 @@ struct ContentView: View {
                     .font(.system(size: 11, weight: selectedTab == idx ? .bold : .regular))
             }
             .foregroundColor(selectedTab == idx ? pal.accent : pal.inkMuted)
+            .scaleEffect(selectedTab == idx ? 1.06 : 1.0)
+            .animation(.spring(response: 0.3, dampingFraction: 0.6), value: selectedTab)
             .frame(maxWidth: .infinity)
         }
+        .buttonStyle(.plain)
     }
 }
 
@@ -294,6 +303,8 @@ struct WenkuTabView: View {
                                                     .frame(height: 210).clipped()
                                             }
                                         }
+                                        .frame(height: 210)
+                                        .clipped()
                                         if !art.info.isEmpty {
                                             Text(art.info)
                                                 .font(.system(size: 11))
@@ -317,7 +328,9 @@ struct WenkuTabView: View {
                                         }
                                         Divider().background(pal.cardBorder).padding(.horizontal, 16).padding(.top, 16)
                                         HStack(spacing: 24) {
-                                            Image(systemName: "heart").foregroundColor(pal.inkMuted.opacity(0.75))
+                                            FavHeart(active: FavState.shared.isFav("mingju", art.caption), pal: pal) {
+                                                FavState.shared.toggle("mingju", art.caption, title: art.caption, subtitle: art.source)
+                                            }
                                             Image(systemName: "plus.square").foregroundColor(pal.inkMuted.opacity(0.75))
                                             Spacer()
                                             Button {
@@ -334,10 +347,12 @@ struct WenkuTabView: View {
                                             }
                                         }
                                         .font(.system(size: 15))
+                                        .buttonStyle(.plain)
                                         .padding(.horizontal, 18)
                                         .padding(.vertical, 12)
                                     }
                                     .background(pal.card)
+                                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(pal.cardBorder, lineWidth: 1))
                                     .cornerRadius(16)
                                     .onTapGesture { if !art.poemId.isEmpty { onOpenPoem(art.poemId) } }
 
@@ -378,6 +393,7 @@ struct WenkuTabView: View {
                                         Text(mj.content)
                                             .font(settings.font.swiftUIFont(size: 17))
                                             .foregroundColor(pal.ink)
+                                            .lineSpacing(6)
                                         HStack {
                                             Text("—— \(mj.author)\(mj.poemTitle)").font(.caption).foregroundColor(pal.inkMuted)
                                             Spacer()
@@ -389,7 +405,7 @@ struct WenkuTabView: View {
                                             }.font(.caption.bold()).foregroundColor(pal.accent)
                                         }
                                     }
-                                    .padding(14)
+                                    .padding(16)
                                     .background(pal.card)
                                     .overlay(RoundedRectangle(cornerRadius: 14).stroke(pal.cardBorder, lineWidth: 1))
                                     .cornerRadius(14)
@@ -531,15 +547,19 @@ struct WenkuTabView: View {
         }
         .padding(20)
         .background(pal.card)
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(pal.cardBorder, lineWidth: 1))
         .cornerRadius(16)
     }
 
     private func chipStrip(items: [String], selected: Binding<String>, pal: ManJuanPalette) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
+                Spacer().frame(width: 6)
                 ForEach(items, id: \.self) { item in
                     Button {
-                        selected.wrappedValue = item
+                        withAnimation(.easeInOut(duration: 0.18)) {
+                            selected.wrappedValue = item
+                        }
                     } label: {
                         Text(item)
                             .font(.caption)
@@ -548,8 +568,10 @@ struct WenkuTabView: View {
                             .background(selected.wrappedValue == item ? pal.accent : pal.card)
                             .cornerRadius(14)
                     }
+                    .buttonStyle(.plain)
                 }
-            }.padding(.horizontal, 14).padding(.vertical, 8)
+                Spacer().frame(width: 6)
+            }.padding(.vertical, 8)
         }
     }
 
@@ -569,6 +591,7 @@ struct WenkuTabView: View {
                 }
                 .frame(width: 30, height: 30)
                 .clipShape(Circle())
+                .onTapGesture { openAuthor(of: p) }
 
                 Text(p.author.isEmpty ? "佚名" : p.author)
                     .font(settings.font.swiftUIFont(size: 14))
@@ -583,15 +606,6 @@ struct WenkuTabView: View {
                         .cornerRadius(10)
                 }
                 Spacer()
-                HStack(spacing: 8) {
-                    ForEach(["译", "注", "赏"], id: \.self) { lbl in
-                        Text(lbl)
-                            .font(.system(size: 11))
-                            .foregroundColor(pal.inkMuted)
-                            .frame(width: 24, height: 24)
-                            .overlay(Circle().stroke(pal.inkMuted.opacity(0.35), lineWidth: 1))
-                    }
-                }
             }
 
             Text(p.title)
@@ -614,26 +628,75 @@ struct WenkuTabView: View {
             Divider().background(pal.cardBorder)
 
             HStack(spacing: 24) {
-                Button {
-                    onOpenPoem(p.id)
-                } label: {
-                    Image(systemName: "heart").foregroundColor(pal.inkMuted)
+                FavHeart(active: FavState.shared.isFav("poem", p.id), pal: pal) {
+                    FavState.shared.toggle("poem", p.id, title: p.title, subtitle: "\(p.dynasty)·\(p.author)")
                 }
                 Button {
                     onPlayAudio(AudioTrack(id: p.id, title: p.title, author: "\(p.dynasty)·\(p.author)", audioUrl: p.audioUrl, fallbackText: p.content))
                 } label: {
                     Image(systemName: "speaker.wave.2").foregroundColor(pal.inkMuted)
                 }
+                Button {
+                    ShareCardRenderer.renderAndSave(
+                        title: p.title, subtitle: "〔\(p.dynasty)〕\(p.author)", body: p.content,
+                        paper: settings.paper, font: settings.font, darkMode: settings.darkMode
+                    )
+                } label: {
+                    Image(systemName: "arrowshape.turn.up.right").foregroundColor(pal.inkMuted)
+                }
                 Spacer()
                 Image(systemName: "ellipsis").foregroundColor(pal.inkMuted)
             }
             .font(.system(size: 15))
+            .buttonStyle(.plain)
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 16)
         .background(pal.card)
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(pal.cardBorder, lineWidth: 1))
         .cornerRadius(16)
         .onTapGesture { onOpenPoem(p.id) }
+    }
+
+    /// 从列表卡片打开作者详情（本地查无则用卡片上的 id/name 兜底）
+    private func openAuthor(of p: Poem) {
+        let found = ManJuanDatabase.shared.getAuthors(query: p.author, limit: 1).first
+        onOpenAuthor(found ?? Author(id: p.authorId, name: p.author, dynasty: p.dynasty))
+    }
+}
+
+/// 收藏状态全局共享（列表卡片、详情页、名句卡共用，点击后全局刷新）
+final class FavState: ObservableObject {
+    static let shared = FavState()
+    @Published private var tick = 0
+
+    func isFav(_ type: String, _ id: String) -> Bool {
+        _ = tick
+        return ManJuanDatabase.shared.isFavorite(itemType: type, itemId: id)
+    }
+
+    @discardableResult
+    func toggle(_ type: String, _ id: String, title: String, subtitle: String) -> Bool {
+        let now = ManJuanDatabase.shared.toggleFavorite(itemType: type, itemId: id, title: title, subtitle: subtitle)
+        tick += 1
+        return now
+    }
+}
+
+/// 收藏红心：未收藏空心 → 收藏时弹性放大变朱红实心（参照原作帧动画手感）
+struct FavHeart: View {
+    let active: Bool
+    let pal: ManJuanPalette
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: active ? "heart.fill" : "heart")
+                .foregroundColor(active ? pal.sealRed : pal.inkMuted)
+                .scaleEffect(active ? 1.12 : 1.0)
+                .animation(.spring(response: 0.3, dampingFraction: 0.5), value: active)
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -644,6 +707,7 @@ struct PoemDetailView: View {
     @EnvironmentObject var player: PoetryAudioPlayer
     let poemId: String
     let onBack: () -> Void
+    var onOpenAuthor: (String, String) -> Void = { _, _ in }
 
     @State private var poem: Poem?
     @State private var showPinyin = false
@@ -684,17 +748,18 @@ struct PoemDetailView: View {
                 Button {
                     guard let p = poem else { return }
                     isFav = ManJuanDatabase.shared.toggleFavorite(itemType: "poem", itemId: p.id, title: p.title, subtitle: "\(p.dynasty)·\(p.author)")
+                    FavState.shared.toggle("poem", p.id, title: p.title, subtitle: "\(p.dynasty)·\(p.author)")
                 } label: { Image(systemName: isFav ? "bookmark.fill" : "bookmark").foregroundColor(isFav ? pal.sealRed : pal.accent) }
             }
             .padding(.horizontal, 14).padding(.vertical, 10)
 
             HStack(spacing: 8) {
-                pill("音", active: showPinyin, pal: pal) { showPinyin.toggle() }
-                pill("译", active: showYi, pal: pal) { showYi.toggle() }
-                pill("注", active: showZhu, pal: pal) { showZhu.toggle() }
-                pill("赏", active: showShang, pal: pal) { showShang.toggle() }
+                pill("音", active: showPinyin, pal: pal) { withAnimation(.easeInOut(duration: 0.2)) { showPinyin.toggle() } }
+                pill("译", active: showYi, pal: pal) { withAnimation(.easeInOut(duration: 0.2)) { showYi.toggle() } }
+                pill("注", active: showZhu, pal: pal) { withAnimation(.easeInOut(duration: 0.2)) { showZhu.toggle() } }
+                pill("赏", active: showShang, pal: pal) { withAnimation(.easeInOut(duration: 0.2)) { showShang.toggle() } }
                 Spacer()
-                pill(lookupMode ? "划词中" : "划词查字", active: lookupMode, pal: pal) { lookupMode.toggle() }
+                pill(lookupMode ? "划词中" : "划词查字", active: lookupMode, pal: pal) { withAnimation(.easeInOut(duration: 0.2)) { lookupMode.toggle() } }
             }.padding(.horizontal, 14).padding(.bottom, 6)
 
             if !savedToast.isEmpty {
@@ -706,7 +771,22 @@ struct PoemDetailView: View {
                     VStack(spacing: 14) {
                         VStack(spacing: 10) {
                             Text(p.title).font(settings.font.swiftUIFont(size: settings.fontSize + 4)).foregroundColor(pal.ink)
-                            Text("〔\(p.dynasty)〕\(p.author)").font(.subheadline).foregroundColor(pal.accent)
+                                .multilineTextAlignment(.center)
+                            // 朝代胶囊 + 可点击诗人（参照原作诗题下的作者行）
+                            HStack(spacing: 8) {
+                                if !p.dynasty.isEmpty {
+                                    Text(p.dynasty)
+                                        .font(.system(size: 11))
+                                        .foregroundColor(pal.inkMuted)
+                                        .padding(.horizontal, 8).padding(.vertical, 2)
+                                        .background(pal.inkMuted.opacity(0.15))
+                                        .cornerRadius(9)
+                                }
+                                Text(p.author.isEmpty ? "佚名" : p.author)
+                                    .font(.subheadline)
+                                    .foregroundColor(pal.accent)
+                            }
+                            .onTapGesture { if !p.authorId.isEmpty { onOpenAuthor(p.authorId, p.author) } }
                             if lookupMode {
                                 Text("点击下方任意字词即查古汉语字典").font(.caption2).foregroundColor(pal.sealRed)
                                 let chars = Array(p.content)
@@ -751,11 +831,8 @@ struct PoemDetailView: View {
                                     }
                                 }
                             } else {
-                                Text(p.content)
-                                    .font(settings.font.swiftUIFont(size: settings.fontSize))
-                                    .foregroundColor(pal.ink)
-                                    .multilineTextAlignment(.center)
-                                    .lineSpacing(10)
+                                // 默认视图也支持点字查词，无需切换「划词模式」
+                                lookupGrid(text: p.content, pal: pal)
                             }
                         }
                         .frame(maxWidth: .infinity)
@@ -764,10 +841,22 @@ struct PoemDetailView: View {
                         .overlay(RoundedRectangle(cornerRadius: 16).stroke(pal.cardBorder, lineWidth: 1))
                         .cornerRadius(16)
 
-                        if showYi && !p.translation.isEmpty { section("白话译文", p.translation, pal.translateGreen, pal) }
-                        if showZhu && !p.annotation.isEmpty { section("词语注释", p.annotation, pal.noteAmber, pal) }
-                        if showShang && !p.background.isEmpty { section("创作背景", p.background, pal.ink, pal) }
-                        if showShang && !p.appreciation.isEmpty { section("名家赏析", p.appreciation, pal.ink, pal) }
+                        if showYi && !p.translation.isEmpty {
+                            section("白话译文", p.translation, pal.translateGreen, pal)
+                                .transition(.opacity.combined(with: .move(edge: .top)))
+                        }
+                        if showZhu && !p.annotation.isEmpty {
+                            section("词语注释", p.annotation, pal.noteAmber, pal)
+                                .transition(.opacity.combined(with: .move(edge: .top)))
+                        }
+                        if showShang && !p.background.isEmpty {
+                            section("创作背景", p.background, pal.ink, pal)
+                                .transition(.opacity.combined(with: .move(edge: .top)))
+                        }
+                        if showShang && !p.appreciation.isEmpty {
+                            section("名家赏析", p.appreciation, pal.ink, pal)
+                                .transition(.opacity.combined(with: .move(edge: .top)))
+                        }
                     }.padding(14)
                 } else {
                     ProgressView().tint(pal.accent).padding(40)
@@ -808,6 +897,38 @@ struct PoemDetailView: View {
     private func decodePinyin(_ json: String) -> [[PinyinChar]]? {
         guard let data = json.data(using: .utf8) else { return nil }
         return try? JSONDecoder().decode([[PinyinChar]].self, from: data)
+    }
+
+    /// 逐字可点查词网格：默认视图与划词模式共用（参照原作划词即查交互）
+    private func lookupGrid(text: String, pal: ManJuanPalette) -> some View {
+        let chars = Array(text)
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 30))], spacing: 4) {
+            ForEach(Array(chars.enumerated()), id: \.offset) { idx, ch in
+                if ch == "\n" {
+                    Spacer().frame(height: 6)
+                } else if " ，。！？；、…—：·「」『』“”《》（）(),.;:!?".contains(ch) {
+                    Text(String(ch)).font(settings.font.swiftUIFont(size: settings.fontSize)).foregroundColor(pal.ink)
+                } else {
+                    Button {
+                        lookupTerm = String(ch)
+                        Task {
+                            if let local = ManJuanDatabase.shared.getZiciExact(String(ch)) {
+                                lookupResult = local
+                            } else if let remote = await GuwendaoClient.shared.fetchZici(String(ch)) {
+                                ManJuanDatabase.shared.upsertZici(remote)
+                                lookupResult = remote
+                            }
+                        }
+                    } label: {
+                        Text(String(ch))
+                            .font(settings.font.swiftUIFont(size: settings.fontSize))
+                            .foregroundColor(pal.ink)
+                            .padding(3)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
     }
 
     private func pill(_ text: String, active: Bool, pal: ManJuanPalette, action: @escaping () -> Void) -> some View {
@@ -958,6 +1079,7 @@ struct AuthorDetailView: View {
     let onBack: () -> Void
     let onOpenPoem: (String) -> Void
     @State private var bio: String = ""
+    @State private var avatarUrl: String = ""
 
     var body: some View {
         let pal = ManJuanPalette.forMode(dark: settings.darkMode)
@@ -965,20 +1087,59 @@ struct AuthorDetailView: View {
         VStack(spacing: 0) {
             HStack {
                 Button(action: onBack) { Image(systemName: "chevron.left").font(.title3).foregroundColor(pal.ink) }
-                Text("\(author.name)  〔\(author.dynasty)〕").font(settings.font.swiftUIFont(size: 18)).foregroundColor(pal.ink)
+                    .buttonStyle(.plain)
+                Text(author.name).font(settings.font.swiftUIFont(size: 20)).foregroundColor(pal.ink)
+                if !author.dynasty.isEmpty {
+                    Text(author.dynasty)
+                        .font(.system(size: 11))
+                        .foregroundColor(pal.inkMuted)
+                        .padding(.horizontal, 8).padding(.vertical, 2)
+                        .background(pal.inkMuted.opacity(0.15))
+                        .cornerRadius(9)
+                }
                 Spacer()
             }.padding(14)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(bio.isEmpty ? "加载人物小传..." : bio)
-                        .font(settings.font.swiftUIFont(size: 15)).foregroundColor(pal.ink).lineSpacing(7)
-                        .padding(14).background(pal.card).cornerRadius(14)
+                    // 人物小传卡片：头像居左 + 小传（参照原作作者详情页）
+                    HStack(alignment: .top, spacing: 14) {
+                        AsyncImage(url: URL(string: avatarUrl)) { phase in
+                            if case .success(let image) = phase {
+                                image.resizable().scaledToFill()
+                            } else {
+                                Text(String(author.name.prefix(1)))
+                                    .font(settings.font.swiftUIFont(size: 20))
+                                    .foregroundColor(pal.accent)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                    .background(pal.accent.opacity(0.16))
+                            }
+                        }
+                        .frame(width: 52, height: 52)
+                        .clipShape(Circle())
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("人物小传").font(.system(size: 13, weight: .bold)).foregroundColor(pal.accent)
+                            Text(bio.isEmpty ? "暂无简介" : bio)
+                                .font(settings.font.swiftUIFont(size: 15)).foregroundColor(pal.ink).lineSpacing(7)
+                        }
+                    }
+                    .padding(16).background(pal.card)
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(pal.cardBorder, lineWidth: 1))
+                    .cornerRadius(14)
+
+                    Text("本地收录名篇 (\(poems.count))").font(.system(size: 13, weight: .bold)).foregroundColor(pal.accent)
+                    if poems.isEmpty {
+                        Text("本地尚未收录该作者名篇，联网解析古文岛后可入库阅读。")
+                            .font(.caption).foregroundColor(pal.inkMuted).padding(.vertical, 8)
+                    }
                     ForEach(poems) { p in
                         HStack {
                             Text(p.title).font(settings.font.swiftUIFont(size: 16)).foregroundColor(pal.ink)
                             Spacer()
                             Text("赏读 ›").font(.caption).foregroundColor(pal.accent)
-                        }.padding(14).background(pal.card).cornerRadius(12)
+                        }.padding(14).background(pal.card)
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(pal.cardBorder, lineWidth: 1))
+                            .cornerRadius(12)
                         .onTapGesture { onOpenPoem(p.id) }
                     }
                 }.padding(14)
@@ -986,9 +1147,11 @@ struct AuthorDetailView: View {
         }
         .task {
             bio = author.bio
+            avatarUrl = author.avatarUrl
             if !author.isFullFetched, let (fBio, fImg) = await GuwendaoClient.shared.fetchAuthorDetail(id: author.id) {
                 ManJuanDatabase.shared.updateAuthorDetail(id: author.id, bio: fBio, avatarUrl: fImg)
                 bio = fBio
+                avatarUrl = fImg
             }
         }
     }
@@ -1010,10 +1173,23 @@ struct ListenTabView: View {
             Text("名家听诗").font(settings.font.swiftUIFont(size: 20)).foregroundColor(pal.ink)
             VStack(spacing: 10) {
                 Text(player.current?.title ?? "选择诗目开始听诗").font(settings.font.swiftUIFont(size: 19)).foregroundColor(pal.ink)
+                    .multilineTextAlignment(.center)
                 Text(player.current?.author ?? "优先名家 MP3，无录音自动系统朗读").font(.caption).foregroundColor(pal.inkMuted)
                 Text(player.statusText).font(.caption2).foregroundColor(pal.accent)
+                // 播放进度条与时间（TTS 模式无时长，隐藏进度条）
+                if !player.isTtsMode && player.durationSec > 0 {
+                    HStack {
+                        Text(Self.fmt(player.positionSec)).font(.system(size: 11)).foregroundColor(pal.inkMuted)
+                        ProgressView(value: Double(min(player.positionSec, player.durationSec)), total: Double(player.durationSec))
+                            .accentColor(pal.accent)
+                        Text(Self.fmt(player.durationSec)).font(.system(size: 11)).foregroundColor(pal.inkMuted)
+                    }
+                } else if player.isTtsMode {
+                    Text("系统语音连播中（无进度条）").font(.system(size: 11)).foregroundColor(pal.inkMuted)
+                }
                 HStack(spacing: 28) {
                     Button { player.playPrev() } label: { Image(systemName: "backward.fill").font(.title2).foregroundColor(pal.ink) }
+                        .buttonStyle(.plain)
                     Button {
                         if player.current == nil, let first = tracks.first { player.playTrack(first, queue: tracks) }
                         else { player.togglePlayPause() }
@@ -1021,10 +1197,13 @@ struct ListenTabView: View {
                         Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
                             .font(.system(size: 50)).foregroundColor(pal.accent)
                     }
+                    .buttonStyle(.plain)
                     Button { player.playNext() } label: { Image(systemName: "forward.fill").font(.title2).foregroundColor(pal.ink) }
+                        .buttonStyle(.plain)
                 }
                 Button("语速 \(String(format: "%.2g", player.speed))x") { player.cycleSpeed() }
                     .font(.caption).foregroundColor(pal.accent)
+                    .buttonStyle(.plain)
             }
             .frame(maxWidth: .infinity).padding(18).background(pal.card).cornerRadius(18)
 
@@ -1038,12 +1217,20 @@ struct ListenTabView: View {
                             }
                             Spacer()
                             Text(tr.audioUrl.isEmpty ? "TTS" : "名家 MP3").font(.caption2).foregroundColor(pal.accent)
-                        }.padding(12).background(pal.card).cornerRadius(12)
-                        .onTapGesture { player.playTrack(tr, queue: tracks) }
+                        }.padding(12)
+                            .background(player.current?.id == tr.id ? pal.accent.opacity(0.14) : pal.card)
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(player.current?.id == tr.id ? pal.accent.opacity(0.5) : pal.cardBorder, lineWidth: 1))
+                            .cornerRadius(12)
+                            .onTapGesture { player.playTrack(tr, queue: tracks) }
                     }
                 }
             }
+            .padding(.bottom, 24)
         }.padding(16)
+    }
+
+    static func fmt(_ sec: Int) -> String {
+        String(format: "%d:%02d", sec / 60, sec % 60)
     }
 }
 

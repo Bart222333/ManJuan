@@ -4,8 +4,13 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.speech.tts.TextToSpeech
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 data class AudioTrack(
@@ -23,7 +28,11 @@ data class PlayerState(
     val speed: Float = 1.0f,
     val playlist: List<AudioTrack> = emptyList(),
     val currentIndex: Int = -1,
-    val statusText: String = "未播放"
+    val statusText: String = "未播放",
+    /** 播放进度（秒），用于进度条与时间显示 */
+    val positionSec: Int = 0,
+    /** 总时长（秒） */
+    val durationSec: Int = 0
 )
 
 /**
@@ -37,6 +46,28 @@ class PoetryAudioPlayer(private val context: Context) {
 
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> = _state
+
+    private val progressScope = CoroutineScope(Dispatchers.Default)
+    private var progressJob: Job? = null
+
+    private fun startProgressPolling() {
+        if (progressJob?.isActive == true) return
+        progressJob = progressScope.launch {
+        while (true) {
+            delay(500)
+            val cur = _state.value
+            val mp = mediaPlayer
+            if (cur.isPlaying && !cur.isTtsMode && mp != null) {
+                try {
+                    _state.value = cur.copy(
+                        positionSec = mp.currentPosition / 1000,
+                        durationSec = if (mp.duration > 0) mp.duration / 1000 else 0
+                    )
+                } catch (_: Exception) {}
+            }
+        }
+        }
+    }
 
     init {
         tts = TextToSpeech(context.applicationContext) { status ->
@@ -60,6 +91,8 @@ class PoetryAudioPlayer(private val context: Context) {
                     currentIndex = idx,
                     isPlaying = true,
                     isTtsMode = false,
+                    positionSec = 0,
+                    durationSec = 0,
                     statusText = "缓冲名家朗读..."
                 )
                 val mp = MediaPlayer().apply {
@@ -87,6 +120,7 @@ class PoetryAudioPlayer(private val context: Context) {
                     prepareAsync()
                 }
                 mediaPlayer = mp
+                startProgressPolling()
             } catch (_: Exception) {
                 playViaTts(track, list, idx)
             }
@@ -178,6 +212,7 @@ class PoetryAudioPlayer(private val context: Context) {
     }
 
     fun release() {
+        progressJob?.cancel()
         stopInternal()
         tts?.shutdown()
     }

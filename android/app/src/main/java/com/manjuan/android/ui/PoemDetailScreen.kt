@@ -1,10 +1,16 @@
 package com.manjuan.android.ui
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -51,7 +58,8 @@ fun PoemDetailScreen(
     fontFamily: FontFamily,
     onBack: () -> Unit,
     onPlayAudio: (AudioTrack) -> Unit,
-    onOpenAuthor: (String, String) -> Unit
+    onOpenAuthor: (String, String) -> Unit,
+    onRequestSaveGallery: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -148,6 +156,7 @@ fun PoemDetailScreen(
                 }
                 IconButton(onClick = {
                     val p = poem ?: return@IconButton
+                    onRequestSaveGallery()
                     scope.launch {
                         val saved = withContext(Dispatchers.IO) {
                             val bmp = ShareCardRenderer.renderShareCard(
@@ -225,16 +234,32 @@ fun PoemDetailScreen(
                             color = pal.ink,
                             textAlign = TextAlign.Center
                         )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "〔${p.dynasty}〕${p.author}",
-                            fontFamily = fontFamily,
-                            fontSize = 14.sp,
-                            color = pal.accent,
+                        Spacer(Modifier.height(2.dp))
+                        // 朝代胶囊 + 可点击诗人（参照原作诗题下的作者行）
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.clickable {
                                 if (p.author.isNotBlank()) onOpenAuthor(p.authorId, p.author)
                             }
-                        )
+                        ) {
+                            if (p.dynasty.isNotBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(pal.inkMuted.copy(alpha = 0.15f))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text(p.dynasty, fontSize = 11.sp, color = pal.inkMuted)
+                                }
+                            }
+                            Text(
+                                text = p.author.ifBlank { "佚名" },
+                                fontFamily = fontFamily,
+                                fontSize = 14.sp,
+                                color = pal.accent
+                            )
+                        }
                         Spacer(Modifier.height(16.dp))
 
                         if (lookupMode) {
@@ -279,13 +304,13 @@ fun PoemDetailScreen(
                         } else if (showPinyin && p.pinyinJson.isNotBlank()) {
                             PinyinContentBlock(p.pinyinJson, settings.fontSizeSp, fontFamily, pal)
                         } else {
-                            Text(
-                                text = p.content,
+                            // 默认视图也支持点字查词，无需切换「划词模式」
+                            SelectablePoemText(
+                                content = p.content,
+                                fontSizeSp = settings.fontSizeSp,
                                 fontFamily = fontFamily,
-                                fontSize = settings.fontSizeSp.sp,
-                                lineHeight = (settings.fontSizeSp * 1.75f).sp,
-                                color = pal.ink,
-                                textAlign = TextAlign.Center
+                                pal = pal,
+                                onLookup = { triggerZiciLookup(it) }
                             )
                         }
 
@@ -312,16 +337,32 @@ fun PoemDetailScreen(
                         }
                     }
 
-                    if (showYi && p.translation.isNotBlank()) {
+                    AnimatedVisibility(
+                        visible = showYi && p.translation.isNotBlank(),
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
                         SectionCard("白话译文", p.translation, pal.translateGreen, fontFamily, settings.fontSizeSp - 2, pal)
                     }
-                    if (showZhu && p.annotation.isNotBlank()) {
+                    AnimatedVisibility(
+                        visible = showZhu && p.annotation.isNotBlank(),
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
                         SectionCard("词语注释", p.annotation, pal.noteAmber, fontFamily, settings.fontSizeSp - 3, pal)
                     }
-                    if (showShang && p.background.isNotBlank()) {
+                    AnimatedVisibility(
+                        visible = showShang && p.background.isNotBlank(),
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
                         SectionCard("创作背景", p.background, pal.ink, fontFamily, settings.fontSizeSp - 3, pal)
                     }
-                    if (showShang && p.appreciation.isNotBlank()) {
+                    AnimatedVisibility(
+                        visible = showShang && p.appreciation.isNotBlank(),
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
                         SectionCard("名家赏析", p.appreciation, pal.ink, fontFamily, settings.fontSizeSp - 3, pal)
                     }
                     Spacer(Modifier.height(24.dp))
@@ -413,6 +454,42 @@ fun PoemDetailScreen(
                     TextButton(onClick = { showFolderDialog = false }) { Text("关闭") }
                 }
             )
+        }
+    }
+}
+
+/** 在正文中长按/点击单个汉字即弹出字词释义（参照原作划词查词交互） */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SelectablePoemText(
+    content: String,
+    fontSizeSp: Float,
+    fontFamily: FontFamily,
+    pal: ManJuanPalette,
+    onLookup: (String) -> Unit
+) {
+    val lines = remember(content) { content.split("\n") }
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        lines.forEach { line ->
+            FlowRow(horizontalArrangement = Arrangement.Center) {
+                line.forEach { ch ->
+                    val isHanzi = ch.code in 0x4E00..0x9FFF
+                    Text(
+                        text = ch.toString(),
+                        fontFamily = fontFamily,
+                        fontSize = fontSizeSp.sp,
+                        lineHeight = (fontSizeSp * 1.75f).sp,
+                        color = pal.ink,
+                        modifier = Modifier
+                            .then(
+                                if (isHanzi) Modifier.pointerInput(Unit) {
+                                    detectTapGestures(onLongPress = { onLookup(ch.toString()) }, onTap = { onLookup(ch.toString()) })
+                                } else Modifier
+                            )
+                            .padding(horizontal = 1.dp)
+                    )
+                }
+            }
         }
     }
 }

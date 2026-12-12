@@ -19,10 +19,15 @@ final class PoetryAudioPlayer: NSObject, ObservableObject {
     @Published var speed: Float = 1.0
     @Published var playlist: [AudioTrack] = []
     @Published var statusText: String = "未播放"
+    /// 播放进度（秒），驱动听诗页进度条
+    @Published var positionSec: Int = 0
+    @Published var durationSec: Int = 0
 
     private var player: AVPlayer?
     private let synthesizer = AVSpeechSynthesizer()
     private var currentIndex: Int = 0
+    private var progressTimer: Timer?
+    private var endObserver: NSObjectProtocol?
 
     override init() {
         super.init()
@@ -43,21 +48,39 @@ final class PoetryAudioPlayer: NSObject, ObservableObject {
 
         if let url = URL(string: track.audioUrl), !track.audioUrl.isEmpty {
             isTtsMode = false
+            positionSec = 0
+            durationSec = 0
             let item = AVPlayerItem(url: url)
             player = AVPlayer(playerItem: item)
             player?.playImmediately(atRate: speed)
             isPlaying = true
             statusText = "名家朗读播放中"
-            NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
+            endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
                 self?.playNext()
             }
+            startProgressPolling()
         } else {
             playViaTts(track)
         }
     }
 
+    private func startProgressPolling() {
+        progressTimer?.invalidate()
+        progressTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            guard let self, let item = self.player?.currentItem else { return }
+            let cur = Int(item.currentTime().seconds)
+            let dur = item.duration.seconds.isFinite ? Int(item.duration.seconds) : 0
+            if cur != self.positionSec || dur != self.durationSec {
+                self.positionSec = cur
+                self.durationSec = dur
+            }
+        }
+    }
+
     private func playViaTts(_ track: AudioTrack) {
         isTtsMode = true
+        positionSec = 0
+        durationSec = 0
         let utterance = AVSpeechUtterance(string: "\(track.title)，\(track.author)。\(track.fallbackText)")
         utterance.voice = AVSpeechSynthesisVoice(language: "zh-CN")
         utterance.rate = min(max(AVSpeechUtteranceDefaultSpeechRate * speed, 0.35), 0.65)
@@ -117,6 +140,10 @@ final class PoetryAudioPlayer: NSObject, ObservableObject {
     private func stopInternal() {
         player?.pause()
         player = nil
+        progressTimer?.invalidate()
+        progressTimer = nil
+        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+        endObserver = nil
         synthesizer.stopSpeaking(at: .immediate)
         isPlaying = false
     }

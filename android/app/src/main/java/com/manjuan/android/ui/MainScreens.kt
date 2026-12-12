@@ -4,12 +4,22 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -25,9 +35,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -55,6 +67,29 @@ import kotlinx.coroutines.withContext
  * 3) 书架（在读古籍续读、自定义诗单、阅读历史）
  * 4) 我的（3 套书刻字体、9 套昼夜山水信纸、WebDAV 同步、剪贴板导入导出、更新检测）
  */
+/** 全局共享的分享签生成动作（列表卡片与名句卡复用） */
+private fun sharePoemCard(
+    context: Context,
+    scope: kotlinx.coroutines.CoroutineScope,
+    poem: Poem,
+    paper: PaperTheme,
+    font: CalligraphyFont,
+    darkMode: Boolean
+) {
+    scope.launch {
+        val ok = withContext(Dispatchers.IO) {
+            val bmp = ShareCardRenderer.renderShareCard(
+                context, poem.title, "〔${poem.dynasty}〕${poem.author}", poem.content,
+                paper, font, darkMode
+            )
+            val saved = ShareCardRenderer.saveBitmapToGallery(context, bmp, "漫卷_${poem.title}_${System.currentTimeMillis()}")
+            bmp.recycle()
+            saved
+        }
+        Toast.makeText(context, if (ok) "分享签已存相册" else "保存失败", Toast.LENGTH_SHORT).show()
+    }
+}
+
 @Composable
 fun WenkuTab(
     db: ManJuanDatabase,
@@ -64,6 +99,7 @@ fun WenkuTab(
     onOpenPoem: (String) -> Unit,
     onOpenBook: (Book) -> Unit,
     onOpenAuthor: (Author) -> Unit,
+    onOpenAuthorId: (String, String) -> Unit,
     onPlayAudio: (AudioTrack) -> Unit
 ) {
     val context = LocalContext.current
@@ -290,11 +326,16 @@ fun WenkuTab(
                 item {
                     Text("古文岛在线检索结果 (${onlineSearchResults.size})", fontSize = 12.sp, color = pal.accent, fontWeight = FontWeight.Bold)
                 }
-                items(onlineSearchResults) { poem ->
-                    PoemListCard(poem, pal, fontFamily, onClick = { onOpenPoem(poem.id) }, onPlay = {
-                        onPlayAudio(AudioTrack(poem.id, poem.title, "${poem.dynasty}·${poem.author}", poem.audioUrl, poem.content))
-                    })
-                }
+                        items(onlineSearchResults) { poem ->
+                            PoemListCard(
+                                poem, pal, fontFamily, db = db, client = client,
+                                onOpenAuthor = onOpenAuthorId,
+                                onClick = { onOpenPoem(poem.id) },
+                                onPlay = {
+                                    onPlayAudio(AudioTrack(poem.id, poem.title, "${poem.dynasty}·${poem.author}", poem.audioUrl, poem.content))
+                                }
+                            )
+                        }
             }
             return
         }
@@ -345,23 +386,13 @@ fun WenkuTab(
                                 fontFamily = fontFamily,
                                 db = db,
                                 client = client,
+                                onOpenAuthor = onOpenAuthorId,
                                 onClick = { onOpenPoem(poem.id) },
                                 onPlay = {
                                     onPlayAudio(AudioTrack(poem.id, poem.title, "${poem.dynasty}·${poem.author}", poem.audioUrl, poem.content))
                                 },
                                 onShare = {
-                                    scope.launch {
-                                        val ok = withContext(Dispatchers.IO) {
-                                            val bmp = ShareCardRenderer.renderShareCard(
-                                                context, poem.title, "〔${poem.dynasty}〕${poem.author}", poem.content,
-                                                settings.paper, settings.font, settings.darkMode
-                                            )
-                                            val saved = ShareCardRenderer.saveBitmapToGallery(context, bmp, "漫卷_${poem.title}_${System.currentTimeMillis()}")
-                                            bmp.recycle()
-                                            saved
-                                        }
-                                        Toast.makeText(context, if (ok) "分享签已存相册" else "保存失败", Toast.LENGTH_SHORT).show()
-                                    }
+                                    sharePoemCard(context, scope, poem, settings.paper, settings.font, settings.darkMode)
                                 }
                             )
                         }
@@ -427,23 +458,13 @@ fun WenkuTab(
                                 fontFamily = fontFamily,
                                 db = db,
                                 client = client,
+                                onOpenAuthor = onOpenAuthorId,
                                 onClick = { onOpenPoem(poem.id) },
                                 onPlay = {
                                     onPlayAudio(AudioTrack(poem.id, poem.title, "${poem.dynasty}·${poem.author}", poem.audioUrl, poem.content))
                                 },
                                 onShare = {
-                                    scope.launch {
-                                        val ok = withContext(Dispatchers.IO) {
-                                            val bmp = ShareCardRenderer.renderShareCard(
-                                                context, poem.title, "〔${poem.dynasty}〕${poem.author}", poem.content,
-                                                settings.paper, settings.font, settings.darkMode
-                                            )
-                                            val saved = ShareCardRenderer.saveBitmapToGallery(context, bmp, "漫卷_${poem.title}_${System.currentTimeMillis()}")
-                                            bmp.recycle()
-                                            saved
-                                        }
-                                        Toast.makeText(context, if (ok) "分享签已存相册" else "保存失败", Toast.LENGTH_SHORT).show()
-                                    }
+                                    sharePoemCard(context, scope, poem, settings.paper, settings.font, settings.darkMode)
                                 }
                             )
                         }
@@ -648,9 +669,11 @@ private fun ChipRow(items: List<String>, selected: String, pal: ManJuanPalette, 
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
+        Spacer(Modifier.width(6.dp))
         items.forEach { item ->
             val active = item == selected
             Box(
@@ -664,6 +687,7 @@ private fun ChipRow(items: List<String>, selected: String, pal: ManJuanPalette, 
                 Text(item, fontSize = 12.sp, color = if (active) Color.White else pal.ink)
             }
         }
+        Spacer(Modifier.width(6.dp))
     }
 }
 
@@ -874,6 +898,7 @@ private fun PoemListCard(
     fontFamily: FontFamily,
     db: ManJuanDatabase? = null,
     client: GuwendaoClient? = null,
+    onOpenAuthor: ((String, String) -> Unit)? = null,
     onClick: () -> Unit,
     onPlay: () -> Unit,
     onShare: (() -> Unit)? = null
@@ -905,6 +930,7 @@ private fun PoemListCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(pal.card)
+            .border(1.dp, pal.cardBorder, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 16.dp)
     ) {
@@ -918,7 +944,12 @@ private fun PoemListCard(
                 fallbackText = poem.author.ifBlank { "诗" },
                 fallbackBg = pal.accent.copy(alpha = 0.14f),
                 fallbackFg = pal.accent,
-                modifier = Modifier.size(30.dp).clip(CircleShape)
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .then(if (onOpenAuthor != null) Modifier.clickable {
+                        if (poem.authorId.isNotBlank()) onOpenAuthor(poem.authorId, poem.author)
+                    } else Modifier)
             )
             Spacer(Modifier.width(10.dp))
             Text(
@@ -970,8 +1001,12 @@ private fun PoemListCard(
             overflow = TextOverflow.Ellipsis
         )
 
-        // 原地展开 译 / 注 / 赏
-        if (expandMode != null) {
+        // 原地展开 译 / 注 / 赏（带展开收起动画）
+        AnimatedVisibility(
+            visible = expandMode != null,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
+        ) {
             val text = when (expandMode) {
                 "yi" -> detailPoem.translation
                 "zhu" -> detailPoem.annotation
@@ -982,16 +1017,18 @@ private fun PoemListCard(
                 "zhu" -> pal.noteAmber
                 else -> pal.inkMuted
             }
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = text.ifBlank { "正在加载或暂无该项解析..." },
-                fontFamily = fontFamily,
-                fontSize = 14.sp,
-                lineHeight = 22.sp,
-                color = color,
-                maxLines = 8,
-                overflow = TextOverflow.Ellipsis
-            )
+            Column {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = text.ifBlank { "正在加载或暂无该项解析..." },
+                    fontFamily = fontFamily,
+                    fontSize = 14.sp,
+                    lineHeight = 22.sp,
+                    color = color,
+                    maxLines = 8,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
 
         if (poem.tags.isNotBlank()) {
@@ -1015,45 +1052,74 @@ private fun PoemListCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                    contentDescription = "收藏",
-                    tint = if (isFav) pal.sealRed else pal.inkMuted,
-                    modifier = Modifier.size(20.dp).clickable {
-                        if (db != null) {
-                            isFav = db.toggleFavorite(
-                                itemType = "poem",
-                                itemId = poem.id,
-                                title = poem.title,
-                                subtitle = "${poem.dynasty}·${poem.author}"
-                            )
-                        }
+                FavHeart(active = isFav, activeTint = pal.sealRed, idleTint = pal.inkMuted, sizeDp = 20) {
+                    if (db != null) {
+                        isFav = db.toggleFavorite(
+                            itemType = "poem",
+                            itemId = poem.id,
+                            title = poem.title,
+                            subtitle = "${poem.dynasty}·${poem.author}"
+                        )
                     }
-                )
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                    contentDescription = "朗读",
-                    tint = pal.inkMuted,
-                    modifier = Modifier.size(20.dp).clickable(onClick = onPlay)
-                )
+                }
+                ActionIcon(Icons.AutoMirrored.Filled.VolumeUp, "朗读", pal.inkMuted, 20, onPlay)
                 if (onShare != null) {
-                    Icon(
-                        imageVector = Icons.Default.Share,
-                        contentDescription = "分享签",
-                        tint = pal.inkMuted,
-                        modifier = Modifier.size(19.dp).clickable(onClick = onShare)
-                    )
+                    ActionIcon(Icons.Default.Share, "分享签", pal.inkMuted, 19, onShare)
                 }
             }
             Spacer(Modifier.weight(1f))
-            Icon(
-                imageVector = Icons.Default.MoreVert,
-                contentDescription = "详情",
-                tint = pal.inkMuted,
-                modifier = Modifier.size(19.dp).clickable(onClick = onClick)
-            )
+            ActionIcon(Icons.Default.MoreVert, "详情", pal.inkMuted, 19, onClick)
         }
     }
+}
+
+/** 收藏红心：未收藏空心→收藏时弹性放大变朱红实心（参照原作帧动画手感） */
+@Composable
+private fun FavHeart(
+    active: Boolean,
+    activeTint: Color,
+    idleTint: Color,
+    sizeDp: Int,
+    onClick: () -> Unit
+) {
+    val scale by animateFloatAsState(if (active) 1.18f else 1f, label = "favScale")
+    val tint by animateColorAsState(if (active) activeTint else idleTint, label = "favTint")
+    Icon(
+        imageVector = if (active) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+        contentDescription = "收藏",
+        tint = tint,
+        modifier = Modifier
+            .size(sizeDp.dp)
+            .scale(scale)
+            .clickable(onClick = onClick)
+    )
+}
+
+/** 操作栏图标按钮（带按压缩放反馈） */
+@Composable
+private fun ActionIcon(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    tint: Color,
+    sizeDp: Int,
+    onClick: () -> Unit
+) {
+    var pressed by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(if (pressed) 0.85f else 1f, label = "iconScale")
+    Icon(
+        imageVector = icon,
+        contentDescription = contentDescription,
+        tint = tint,
+        modifier = Modifier
+            .size(sizeDp.dp)
+            .scale(scale)
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = { pressed = true; tryAwaitRelease(); pressed = false },
+                    onTap = { onClick() }
+                )
+            }
+    )
 }
 
 /** 底部 Tab 2：听诗 */
@@ -1078,6 +1144,10 @@ fun ListenTab(
             )
         }
     }
+
+    fun fmt(sec: Int): String = "%d:%02d".format(sec / 60, sec % 60)
+    val totalSec = playerState.durationSec
+    val curSec = playerState.positionSec.coerceAtMost(totalSec.coerceAtLeast(0))
 
     Column(
         modifier = Modifier.fillMaxSize().padding(16.dp),
@@ -1110,6 +1180,25 @@ fun ListenTab(
             )
             Text(playerState.statusText, fontSize = 12.sp, color = pal.accent)
 
+            // 播放进度条与时间（TTS 模式无时长，隐藏进度条）
+            if (!playerState.isTtsMode && totalSec > 0) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(fmt(curSec), fontSize = 11.sp, color = pal.inkMuted)
+                    Slider(
+                        value = curSec.toFloat(),
+                        onValueChange = { },
+                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                        valueRange = 0f..totalSec.toFloat()
+                    )
+                    Text(fmt(totalSec), fontSize = 11.sp, color = pal.inkMuted)
+                }
+            } else if (playerState.isTtsMode) {
+                Text("系统语音连播中（无进度条）", fontSize = 11.sp, color = pal.inkMuted)
+            }
+
             Row(
                 horizontalArrangement = Arrangement.spacedBy(20.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -1139,11 +1228,13 @@ fun ListenTab(
                 }
             }
 
-            OutlinedButton(
-                onClick = { player.cycleSpeed() },
-                border = BorderStroke(1.dp, pal.cardBorder)
-            ) {
-                Text("语速 ${playerState.speed}x", color = pal.accent, fontSize = 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    onClick = { player.cycleSpeed() },
+                    border = BorderStroke(1.dp, pal.cardBorder)
+                ) {
+                    Text("语速 ${playerState.speed}x", color = pal.accent, fontSize = 12.sp)
+                }
             }
         }
 

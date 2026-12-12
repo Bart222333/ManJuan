@@ -81,14 +81,24 @@ struct DailyQuoteWidgetView: View {
             }
             (entry.darkMode ? Color.black.opacity(0.45) : Color(red: 0.93, green: 0.93, blue: 0.88).opacity(0.55))
 
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 10) {
+                if family == .systemLarge,
+                   let artPath = Bundle.main.path(forResource: "art_\(Int.random(in: 1...8))", ofType: "jpg"),
+                   let artImg = UIImage(contentsOfFile: artPath) {
+                    Image(uiImage: artImg)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(height: 155)
+                        .clipped()
+                        .cornerRadius(12)
+                }
                 Spacer()
                 Text(entry.quote)
                     .font(WidgetFontLoader.font(for: entry.font, size: family == .systemSmall ? 14 : 17))
                     .foregroundColor(pal.ink)
                     .multilineTextAlignment(.leading)
                     .lineSpacing(5)
-                    .lineLimit(family == .systemLarge ? 5 : 3)
+                    .lineLimit(family == .systemLarge ? 4 : 3)
                 Spacer()
                 HStack(spacing: 6) {
                     RoundedRectangle(cornerRadius: 1)

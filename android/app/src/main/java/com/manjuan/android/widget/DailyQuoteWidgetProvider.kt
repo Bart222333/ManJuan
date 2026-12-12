@@ -83,8 +83,14 @@ open class DailyQuoteWidgetProvider(
                 h = h
             )
 
-            val views = RemoteViews(context.packageName, R.layout.widget_daily_quote)
+            val layoutId = if (largePoemMode) R.layout.widget_daily_quote_large else R.layout.widget_daily_quote
+            val views = RemoteViews(context.packageName, layoutId)
             views.setImageViewBitmap(R.id.widget_card_image, bgBmp)
+            if (largePoemMode) {
+                ShareCardRenderer.renderRandomIllustration(context)?.let { artBmp ->
+                    views.setImageViewBitmap(R.id.widget_art_image, artBmp)
+                }
+            }
             views.setTextViewText(R.id.widget_quote_text, text)
             views.setTextViewText(R.id.widget_source_text, src)
             views.setTextViewTextSize(

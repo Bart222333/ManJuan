@@ -177,6 +177,30 @@ object ShareCardRenderer {
         return bmp
     }
 
+    /** 渲染 4x4 大组件顶部圆角古风插画（480x260 ARGB_8888 约 499KB，秒开且不超 Binder 上限） */
+    fun renderRandomIllustration(context: Context): Bitmap? {
+        return try {
+            val files = context.assets.list("illustrations")?.filter { it.endsWith(".jpg") || it.endsWith(".png") }
+            if (files.isNullOrEmpty()) return null
+            val chosen = files.random()
+            val raw = context.assets.open("illustrations/$chosen").use { BitmapFactory.decodeStream(it) } ?: return null
+            val w = 480
+            val h = 260
+            val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(out)
+            val clip = Path().apply { addRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), 24f, 24f, Path.Direction.CW) }
+            canvas.clipPath(clip)
+            val scale = maxOf(w.toFloat() / raw.width, h.toFloat() / raw.height)
+            val dw = raw.width * scale
+            val dh = raw.height * scale
+            canvas.drawBitmap(raw, null, RectF((w - dw) / 2f, (h - dh) / 2f, (w + dw) / 2f, (h + dh) / 2f), Paint(Paint.FILTER_BITMAP_FLAG))
+            raw.recycle()
+            out
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     /** 保存高清分享签至系统相册 */
     fun saveBitmapToGallery(context: Context, bitmap: Bitmap, filename: String): Boolean {
         return try {

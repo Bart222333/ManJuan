@@ -75,19 +75,36 @@ open class DailyQuoteWidgetProvider(
                 }
             }
 
-            val bmp = ShareCardRenderer.renderWidgetCard(
+            val bgBmp = ShareCardRenderer.renderWidgetBackground(
                 context = context,
-                quote = text,
-                source = src,
                 paper = settings.paper,
-                font = settings.font,
                 darkMode = settings.darkMode,
                 w = w,
                 h = h
             )
 
             val views = RemoteViews(context.packageName, R.layout.widget_daily_quote)
-            views.setImageViewBitmap(R.id.widget_card_image, bmp)
+            views.setImageViewBitmap(R.id.widget_card_image, bgBmp)
+            views.setTextViewText(R.id.widget_quote_text, text)
+            views.setTextViewText(R.id.widget_source_text, src)
+            views.setTextViewTextSize(
+                R.id.widget_quote_text,
+                android.util.TypedValue.COMPLEX_UNIT_SP,
+                if (w == h && w < 400) 15f else if (largePoemMode) 17f else 18f
+            )
+            views.setTextColor(
+                R.id.widget_quote_text,
+                android.graphics.Color.parseColor(if (settings.darkMode) "#ECEAE0" else "#24241F")
+            )
+            views.setTextColor(
+                R.id.widget_source_text,
+                android.graphics.Color.parseColor(if (settings.darkMode) "#A8B49E" else "#5C5C52")
+            )
+            views.setInt(
+                R.id.widget_source_bar,
+                "setBackgroundColor",
+                android.graphics.Color.parseColor(if (settings.darkMode) "#8CA07F" else "#9A9A8C")
+            )
 
             val openIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP

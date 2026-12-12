@@ -141,16 +141,13 @@ object ShareCardRenderer {
         return bmp
     }
 
-    /** 渲染桌面「每日名句」小组件卡片（极简留白左对齐风格：无内框、无漫卷印、无横线，左下角竖线+出处） */
-    fun renderWidgetCard(
+    /** 仅渲染小组件底层山水信纸背景（文字由原生 TextView 矢量渲染，确保在任何高分屏上都像素级锐利） */
+    fun renderWidgetBackground(
         context: Context,
-        quote: String,
-        source: String,
         paper: PaperTheme,
-        font: CalligraphyFont,
         darkMode: Boolean,
-        w: Int = 640,
-        h: Int = 320
+        w: Int = 560,
+        h: Int = 280
     ): Bitmap {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
@@ -173,52 +170,10 @@ object ShareCardRenderer {
             canvas.drawColor(if (darkMode) Color.parseColor("#1D1F1C") else Color.parseColor("#ECECE0"))
         }
 
-        // 柔和单层遮罩，与参照图温润米绿底色一致
         val overlay = Paint().apply {
-            color = if (darkMode) Color.argb(125, 22, 24, 21) else Color.argb(145, 238, 238, 224)
+            color = if (darkMode) Color.argb(128, 22, 24, 21) else Color.argb(148, 238, 238, 224)
         }
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), overlay)
-
-        val tf = loadTypeface(context, font)
-        val isSquare = w == h
-        val baseSize = when {
-            isSquare && w >= 450 -> if (quote.length > 40) 26f else 31f
-            isSquare -> if (quote.length > 20) 21f else 25f
-            else -> if (quote.length > 26) 28f else 33f
-        }
-        val quotePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = tf
-            textSize = baseSize
-            color = if (darkMode) Color.parseColor("#ECEAE0") else Color.parseColor("#24241F")
-        }
-        val hPad = if (isSquare && w < 400) 28f else 42f
-        val layout = StaticLayout.Builder.obtain(quote, 0, quote.length, quotePaint, (w - hPad * 2).toInt())
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-            .setLineSpacing(14f, 1.25f)
-            .build()
-        val topY = ((h - layout.height) / 2f - 12f).coerceAtLeast(44f)
-        canvas.save()
-        canvas.translate(hPad, topY)
-        layout.draw(canvas)
-        canvas.restore()
-
-        // 左下角：短竖线 + 作者《诗题》（无 —— 横线，无漫卷印章）
-        val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (darkMode) Color.parseColor("#8CA07F") else Color.parseColor("#9A9A8C")
-        }
-        val barY = h - 52f
-        canvas.drawRoundRect(RectF(hPad, barY, hPad + 4f, barY + 20f), 2f, 2f, barPaint)
-
-        val srcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = tf
-            textSize = if (isSquare && w < 400) 15f else 19f
-            color = if (darkMode) Color.parseColor("#A8B49E") else Color.parseColor("#5C5C52")
-            textAlign = Paint.Align.LEFT
-        }
-        val maxSrcChars = if (isSquare && w < 400) 11 else 22
-        val shortSource = if (source.length > maxSrcChars) source.take(maxSrcChars) + "…" else source
-        canvas.drawText(shortSource, hPad + 14f, h - 35f, srcPaint)
-
         return bmp
     }
 

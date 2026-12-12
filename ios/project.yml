@@ -53,6 +53,8 @@ targets:
       - path: ManJuan/ManJuanDatabase.swift
       - path: ManJuan/Resources/Backgrounds
         buildPhase: resources
+      - path: ManJuan/Resources/Fonts
+        buildPhase: resources
       - path: ManJuan/Resources/DB
         buildPhase: resources
     dependencies:

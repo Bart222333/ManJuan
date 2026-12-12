@@ -141,7 +141,7 @@ object ShareCardRenderer {
         return bmp
     }
 
-    /** 渲染桌面「每日名句」小组件卡片 (840 x 420) */
+    /** 渲染桌面「每日名句」小组件卡片（参照古诗文网古风签：通透山水底图 + 雅致名句 + 出处 + 朱砂印） */
     fun renderWidgetCard(
         context: Context,
         quote: String,
@@ -150,52 +150,85 @@ object ShareCardRenderer {
         font: CalligraphyFont,
         darkMode: Boolean
     ): Bitmap {
-        val w = 840
-        val h = 420
+        val w = 960
+        val h = 480
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
 
         val clipPath = Path().apply {
-            addRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), 42f, 42f, Path.Direction.CW)
+            addRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), 48f, 48f, Path.Direction.CW)
         }
         canvas.clipPath(clipPath)
 
         val bg = loadPaperBitmap(context, paper, darkMode)
         if (bg != null) {
-            canvas.drawBitmap(bg, Rect(0, 0, bg.width, bg.height), Rect(0, 0, w, h), Paint(Paint.FILTER_BITMAP_FLAG))
+            // 居中裁切铺满，不拉伸变形
+            val scale = maxOf(w.toFloat() / bg.width, h.toFloat() / bg.height)
+            val dw = bg.width * scale
+            val dh = bg.height * scale
+            val left = (w - dw) / 2f
+            val top = (h - dh) / 2f
+            canvas.drawBitmap(bg, null, RectF(left, top, left + dw, top + dh), Paint(Paint.FILTER_BITMAP_FLAG))
             bg.recycle()
         } else {
             canvas.drawColor(if (darkMode) Color.parseColor("#1D1F1C") else Color.parseColor("#F4F1E6"))
         }
 
+        // 轻柔渐变遮罩（保留山水意境，同时保证文字清晰）
         val overlay = Paint().apply {
-            color = if (darkMode) Color.argb(135, 18, 20, 17) else Color.argb(125, 252, 249, 240)
+            color = if (darkMode) Color.argb(95, 18, 20, 17) else Color.argb(85, 252, 249, 240)
         }
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), overlay)
+
+        // 极细内框线
+        val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2f
+            color = if (darkMode) Color.argb(55, 200, 210, 185) else Color.argb(55, 93, 97, 70)
+        }
+        canvas.drawRoundRect(RectF(20f, 20f, w - 20f, h - 20f), 34f, 34f, framePaint)
 
         val tf = loadTypeface(context, font)
         val quotePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = tf
-            textSize = 44f
-            color = if (darkMode) Color.parseColor("#ECE9DF") else Color.parseColor("#2B2A25")
+            textSize = if (quote.length > 26) 40f else 46f
+            color = if (darkMode) Color.parseColor("#EFECE2") else Color.parseColor("#24231E")
         }
-        val layout = StaticLayout.Builder.obtain(quote, 0, quote.length, quotePaint, w - 120)
+        val layout = StaticLayout.Builder.obtain(quote, 0, quote.length, quotePaint, w - 140)
             .setAlignment(Layout.Alignment.ALIGN_CENTER)
-            .setLineSpacing(14f, 1.15f)
+            .setLineSpacing(18f, 1.2f)
             .build()
-        val topY = ((h - layout.height) / 2f - 22f).coerceAtLeast(48f)
+        val topY = ((h - layout.height) / 2f - 24f).coerceAtLeast(56f)
         canvas.save()
-        canvas.translate(60f, topY)
+        canvas.translate(70f, topY)
         layout.draw(canvas)
         canvas.restore()
 
+        // 左下角：出处
         val srcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = tf
-            textSize = 26f
-            color = if (darkMode) Color.parseColor("#A7B89A") else Color.parseColor("#5D6146")
+            textSize = 27f
+            color = if (darkMode) Color.parseColor("#B5C4A8") else Color.parseColor("#5D6146")
+            textAlign = Paint.Align.LEFT
+        }
+        canvas.drawText("—— $source", 54f, h - 48f, srcPaint)
+
+        // 右下角：朱砂小印「漫卷」
+        val sealColor = Color.parseColor("#A63A2B")
+        val sealPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = sealColor
+            style = Paint.Style.STROKE
+            strokeWidth = 2.5f
+        }
+        val sealRect = RectF(w - 102f, h - 92f, w - 48f, h - 38f)
+        canvas.drawRoundRect(sealRect, 6f, 6f, sealPaint)
+        val sealTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = tf
+            color = sealColor
+            textSize = 20f
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText("—— $source", w / 2f, h - 46f, srcPaint)
+        canvas.drawText("漫卷", sealRect.centerX(), sealRect.centerY() + 7f, sealTxt)
 
         return bmp
     }

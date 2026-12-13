@@ -1334,6 +1334,8 @@ struct ShelfTabView: View {
 struct MineTabView: View {
     @EnvironmentObject var settings: AppSettingsStore
     @State private var syncMsg = ""
+    @State private var updateMsg = ""
+    @State private var checkingUpdate = false
 
     var body: some View {
         let pal = ManJuanPalette.forMode(dark: settings.darkMode)
@@ -1432,6 +1434,40 @@ struct MineTabView: View {
                         }.font(.caption)
                     }
                     if !syncMsg.isEmpty { Text(syncMsg).font(.caption).foregroundColor(pal.translateGreen) }
+                }.padding(14).background(pal.card).cornerRadius(14)
+
+                VStack(alignment: .leading, spacing: 10) {
+                    let curVer = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.1"
+                    HStack {
+                        Text("关于漫卷").font(.caption.bold()).foregroundColor(pal.accent)
+                        Spacer()
+                        Text("v\(curVer)").font(.caption).foregroundColor(pal.inkMuted)
+                    }
+                    HStack {
+                        Button(checkingUpdate ? "检查中..." : "检查更新") {
+                            checkingUpdate = true
+                            updateMsg = "正在检查更新..."
+                            Task {
+                                let tag = await GuwendaoClient.shared.checkLatestVersion(repoSlug: "Bart222333/ManJuan")
+                                let clean = tag.replacingOccurrences(of: "v", with: "")
+                                if tag == "已是最新版本" || clean == curVer {
+                                    updateMsg = "当前 v\(curVer) 已是最新版本"
+                                } else {
+                                    updateMsg = "发现新版本：\(tag)"
+                                }
+                                checkingUpdate = false
+                            }
+                        }
+                        .buttonStyle(.borderedProminent).tint(pal.accent)
+                        .disabled(checkingUpdate)
+
+                        Button("打开发布页") {
+                            if let url = URL(string: "https://github.com/Bart222333/ManJuan/releases") {
+                                UIApplication.shared.open(url)
+                            }
+                        }.buttonStyle(.bordered)
+                    }
+                    if !updateMsg.isEmpty { Text(updateMsg).font(.caption).foregroundColor(pal.translateGreen) }
                 }.padding(14).background(pal.card).cornerRadius(14)
             }.padding(16)
         }

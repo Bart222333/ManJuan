@@ -1656,6 +1656,77 @@ fun MineTab(
                 Text("立即刷新桌面每日名句小组件", color = pal.accent, fontSize = 12.sp)
             }
         }
+
+        // 6. 版本信息与检查更新
+        val currentVersion = remember {
+            try {
+                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.1.1"
+            } catch (_: Exception) {
+                "1.1.1"
+            }
+        }
+        var updateStatus by remember { mutableStateOf("") }
+        var checkingUpdate by remember { mutableStateOf(false) }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(pal.card)
+                .border(1.dp, pal.cardBorder, RoundedCornerShape(14.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("关于漫卷", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.accent)
+                Text("v$currentVersion", fontSize = 12.sp, color = pal.inkMuted)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    enabled = !checkingUpdate,
+                    onClick = {
+                        checkingUpdate = true
+                        updateStatus = "正在检查更新..."
+                        scope.launch {
+                            val res = syncMgr.checkLatestVersion("Bart222333/ManJuan")
+                            updateStatus = res.fold(
+                                onSuccess = { tag ->
+                                    val cleanTag = tag.removePrefix("v")
+                                    when {
+                                        tag == "已是最新版本" -> "当前 v$currentVersion 已是最新版本（私有仓可点右侧打开发布页）"
+                                        cleanTag == currentVersion -> "当前 v$currentVersion 已是最新版本"
+                                        else -> "发现新版本：$tag，点击右侧前往下载"
+                                    }
+                                },
+                                onFailure = { "检查失败：${it.message ?: "请检查网络"}" }
+                            )
+                            checkingUpdate = false
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = pal.accent),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(if (checkingUpdate) "检查中..." else "检查更新", fontSize = 12.sp)
+                }
+                OutlinedButton(
+                    onClick = {
+                        try {
+                            val intent = android.content.Intent(
+                                android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse("https://github.com/Bart222333/ManJuan/releases")
+                            )
+                            context.startActivity(intent)
+                        } catch (_: Exception) {}
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("打开发布页", color = pal.accent, fontSize = 12.sp)
+                }
+            }
+            if (updateStatus.isNotBlank()) {
+                Text(updateStatus, fontSize = 12.sp, color = pal.translateGreen)
+            }
+        }
         Spacer(Modifier.height(24.dp))
     }
 }

@@ -231,4 +231,16 @@ final class GuwendaoClient {
             return .failure(error)
         }
     }
+
+    func checkLatestVersion(repoSlug: String) async -> String {
+        guard let url = URL(string: "https://github.com/\(repoSlug)/releases/latest") else { return "检查失败" }
+        var req = URLRequest(url: url, timeoutInterval: 10)
+        req.httpMethod = "HEAD"
+        guard let (_, resp) = try? await URLSession.shared.data(for: req),
+              let finalURL = resp.url?.absoluteString else { return "网络请求失败" }
+        if let range = finalURL.range(of: "/tag/") {
+            return String(finalURL[range.upperBound...])
+        }
+        return "已是最新版本"
+    }
 }

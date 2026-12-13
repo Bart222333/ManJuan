@@ -52,7 +52,6 @@ import androidx.compose.ui.unit.sp
 import com.manjuan.android.audio.AudioTrack
 import com.manjuan.android.audio.PlayerState
 import com.manjuan.android.audio.PoetryAudioPlayer
-import com.manjuan.android.BuildConfig
 import com.manjuan.android.data.*
 import com.manjuan.android.network.GuwendaoClient
 import com.manjuan.android.sync.WebDavSyncManager
@@ -1428,17 +1427,6 @@ fun ShelfTab(
 }
 
 /** 底部 Tab 4：我的（3 套书刻字体 + 9 套信纸 + WebDAV 同步 + 剪贴板备份 + 更新检查） */
-private fun isNewerVersion(latest: String, current: String): Boolean {
-    val latestParts = latest.removePrefix("v").split('.').map { it.toIntOrNull() ?: 0 }
-    val currentParts = current.removePrefix("v").split('.').map { it.toIntOrNull() ?: 0 }
-    for (index in 0 until maxOf(latestParts.size, currentParts.size)) {
-        val latestPart = latestParts.getOrElse(index) { 0 }
-        val currentPart = currentParts.getOrElse(index) { 0 }
-        if (latestPart != currentPart) return latestPart > currentPart
-    }
-    return false
-}
-
 @Composable
 fun MineTab(
     db: ManJuanDatabase,
@@ -1458,8 +1446,6 @@ fun MineTab(
     var webDavUser by remember(settings.webDavUser) { mutableStateOf(settings.webDavUser) }
     var webDavPass by remember(settings.webDavPassword) { mutableStateOf(settings.webDavPassword) }
     var syncStatus by remember { mutableStateOf("") }
-    var updateStatus by remember { mutableStateOf("") }
-    var checkingUpdate by remember { mutableStateOf(false) }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
       Column(
@@ -1683,32 +1669,6 @@ fun MineTab(
             if (syncStatus.isNotBlank()) {
                 Text(syncStatus, fontSize = 12.sp, color = pal.translateGreen)
             }
-        }
-
-        // 6. 检查应用更新
-        Column(
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                .background(pal.card).border(1.dp, pal.cardBorder, RoundedCornerShape(14.dp)).padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text("应用更新", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.accent)
-            Text("当前版本：${BuildConfig.VERSION_NAME}", fontSize = 12.sp, color = pal.inkMuted)
-            TextButton(enabled = !checkingUpdate, onClick = {
-                checkingUpdate = true
-                updateStatus = "正在检查更新..."
-                scope.launch {
-                    val result = syncMgr.checkLatestVersion("Bart222333/ManJuan")
-                    updateStatus = result.fold(
-                        onSuccess = { latest ->
-                            val current = BuildConfig.VERSION_NAME
-                            if (latest == "已是最新版本" || !isNewerVersion(latest, current)) "当前已是最新版本（$current）" else "发现新版本：$latest，请前往 GitHub Releases 下载"
-                        },
-                        onFailure = { "检查失败：${it.message ?: "请检查网络连接"}" }
-                    )
-                    checkingUpdate = false
-                }
-            }) { Text(if (checkingUpdate) "正在检查…" else "检查更新", color = pal.accent) }
-            if (updateStatus.isNotBlank()) Text(updateStatus, fontSize = 12.sp, color = pal.inkMuted)
         }
 
         // 5. 本地离线库统计与小组件刷新

@@ -177,18 +177,19 @@ object ShareCardRenderer {
         return bmp
     }
 
-    /** 渲染 4x4 大组件顶部圆角古风插画（480x260 ARGB_8888 约 499KB，秒开且不超 Binder 上限） */
+    /** 渲染 4x4 大组件顶部满宽插画（仅切顶部两圆角，1:1 对齐 4.1.9 widgetpreview4x4 画册感） */
     fun renderRandomIllustration(context: Context): Bitmap? {
         return try {
             val files = context.assets.list("illustrations")?.filter { it.endsWith(".jpg") || it.endsWith(".png") }
             if (files.isNullOrEmpty()) return null
             val chosen = files.random()
             val raw = context.assets.open("illustrations/$chosen").use { BitmapFactory.decodeStream(it) } ?: return null
-            val w = 480
-            val h = 260
+            val w = 520
+            val h = 280
             val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(out)
-            val clip = Path().apply { addRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), 24f, 24f, Path.Direction.CW) }
+            val radii = floatArrayOf(24f, 24f, 24f, 24f, 0f, 0f, 0f, 0f)
+            val clip = Path().apply { addRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), radii, Path.Direction.CW) }
             canvas.clipPath(clip)
             val scale = maxOf(w.toFloat() / raw.width, h.toFloat() / raw.height)
             val dw = raw.width * scale

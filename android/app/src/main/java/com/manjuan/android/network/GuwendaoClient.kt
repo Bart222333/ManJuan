@@ -75,8 +75,7 @@ class GuwendaoClient {
             val dynasty = sourceLinks.getOrNull(1)?.text()?.trim()?.trim('〔', '〕', '[', ']').orEmpty()
             val avatarUrl = card.selectFirst("p.source img[src*=authorImg]")?.attr("src").orEmpty()
             val contentEl = card.selectFirst("div.contson")
-            val content = contentEl?.html()?.replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
-                ?.let { Jsoup.parse(it).text() }?.trim().orEmpty()
+            val content = cleanHtmlWithNewlines(contentEl?.html().orEmpty())
             val tags = card.select("div.tag a").joinToString("  ") { it.text().trim() }
             if (title.isNotBlank() && content.isNotBlank()) {
                 result += Poem(

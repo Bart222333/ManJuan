@@ -521,21 +521,18 @@ struct WenkuTabView: View {
                             .font(.system(size: 12))
                             .foregroundColor(pal.inkMuted)
                         ZStack {
-                            Rectangle()
-                                .stroke(pal.sealRed.opacity(0.35), lineWidth: 1)
-                            Path { p in
-                                p.move(to: CGPoint(x: 22, y: 0)); p.addLine(to: CGPoint(x: 22, y: 44))
-                                p.move(to: CGPoint(x: 0, y: 22)); p.addLine(to: CGPoint(x: 44, y: 22))
-                                p.move(to: CGPoint(x: 0, y: 0)); p.addLine(to: CGPoint(x: 44, y: 44))
-                                p.move(to: CGPoint(x: 44, y: 0)); p.addLine(to: CGPoint(x: 0, y: 44))
+                            if let miPath = Bundle.main.path(forResource: "mizige", ofType: "png"),
+                               let miImg = UIImage(contentsOfFile: miPath) {
+                                Image(uiImage: miImg).resizable().scaledToFill()
+                            } else {
+                                Rectangle().stroke(pal.inkMuted.opacity(0.35), lineWidth: 1)
                             }
-                            .stroke(pal.sealRed.opacity(0.20), style: StrokeStyle(lineWidth: 0.7, dash: [3, 3]))
                             Text(String(ch))
                                 .font(settings.font.swiftUIFont(size: 22))
                                 .fontWeight(.bold)
                                 .foregroundColor(pal.ink)
                         }
-                        .frame(width: 44, height: 44)
+                        .frame(width: 46, height: 46)
                     }
                 }
             }
@@ -606,6 +603,20 @@ struct WenkuTabView: View {
                         .cornerRadius(10)
                 }
                 Spacer()
+                HStack(spacing: 8) {
+                    ForEach([("译", "btn_yi_gsw"), ("注", "btn_zhu_gsw"), ("赏", "btn_shang_gsw")], id: \.0) { lbl, imgName in
+                        if let path = Bundle.main.path(forResource: imgName, ofType: "png"),
+                           let uiImg = UIImage(contentsOfFile: path) {
+                            Image(uiImage: uiImg).resizable().scaledToFit().frame(width: 26, height: 26)
+                        } else {
+                            Text(lbl)
+                                .font(.system(size: 11))
+                                .foregroundColor(pal.inkMuted)
+                                .frame(width: 24, height: 24)
+                                .overlay(Circle().stroke(pal.inkMuted.opacity(0.35), lineWidth: 1))
+                        }
+                    }
+                }
             }
 
             Text(p.title)
@@ -613,7 +624,7 @@ struct WenkuTabView: View {
                 .fontWeight(.bold)
                 .foregroundColor(pal.ink)
 
-            Text(p.content)
+            Text(formatClassicalVerse(p.content))
                 .font(settings.font.swiftUIFont(size: 16))
                 .foregroundColor(pal.ink)
                 .lineSpacing(8)
@@ -831,8 +842,8 @@ struct PoemDetailView: View {
                                     }
                                 }
                             } else {
-                                // 默认视图也支持点字查词，无需切换「划词模式」
-                                lookupGrid(text: p.content, pal: pal)
+                                // 默认视图也支持点字查词，同时自动按联分行
+                                lookupGrid(text: formatClassicalVerse(p.content), pal: pal)
                             }
                         }
                         .frame(maxWidth: .infinity)

@@ -211,20 +211,35 @@ struct ManJuanPalette {
             )
         } else {
             return ManJuanPalette(
-                bgFallback: Color(red: 0.957, green: 0.945, blue: 0.902),
-                overlay: Color(red: 0.973, green: 0.961, blue: 0.918).opacity(0.60),
-                card: Color(red: 0.988, green: 0.976, blue: 0.941).opacity(0.86),
-                cardBorder: Color(red: 0.867, green: 0.843, blue: 0.773),
-                ink: Color(red: 0.169, green: 0.165, blue: 0.145),
-                inkMuted: Color(red: 0.439, green: 0.427, blue: 0.373),
+                bgFallback: Color(red: 0.941, green: 0.937, blue: 0.886),
+                overlay: Color(red: 0.941, green: 0.937, blue: 0.886).opacity(0.70),
+                card: Color(red: 0.969, green: 0.965, blue: 0.933).opacity(0.95),
+                cardBorder: Color(red: 0.784, green: 0.776, blue: 0.706).opacity(0.32),
+                ink: Color(red: 0.133, green: 0.133, blue: 0.125),
+                inkMuted: Color(red: 0.549, green: 0.541, blue: 0.494),
                 accent: Color(red: 0.365, green: 0.380, blue: 0.275),
                 translateGreen: Color(red: 0.278, green: 0.478, blue: 0.357),
                 noteAmber: Color(red: 0.624, green: 0.494, blue: 0.071),
                 sealRed: Color(red: 0.651, green: 0.227, blue: 0.169),
-                tabBar: Color(red: 0.965, green: 0.953, blue: 0.910).opacity(0.96)
+                tabBar: Color(red: 0.949, green: 0.945, blue: 0.898).opacity(0.97)
             )
         }
     }
+}
+
+/// 古诗词按联/按句优雅断行
+func formatClassicalVerse(_ raw: String) -> String {
+    let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    if text.isEmpty { return "" }
+    if text.contains("\n") {
+        let lines = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        if lines.allSatisfy({ $0.count <= 26 }) { return lines.joined(separator: "\n") }
+    }
+    if text.count <= 140 {
+        let formatted = text.replacingOccurrences(of: "([。？！?!])\\s*(?=[^\\n」』”’）)])", with: "$1\n", options: .regularExpression)
+        return formatted.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+    return text
 }
 
 final class AppSettingsStore: ObservableObject {

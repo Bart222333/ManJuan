@@ -722,7 +722,7 @@ private fun IllustrationFeedCard(
             Text(
                 text = art.info,
                 fontSize = 11.sp,
-                color = pal.inkMuted.copy(alpha = 0.58f)
+                color = pal.inkMuted.copy(alpha = 0.56f)
             )
         }
         if (art.caption.isNotBlank()) {
@@ -755,11 +755,10 @@ private fun IllustrationFeedCard(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                contentDescription = "收藏",
-                tint = if (isFav) pal.sealRed else pal.inkMuted.copy(alpha = 0.75f),
-                modifier = Modifier.size(19.dp).clickable {
+            AssetToolbarIcon(
+                assetPath = if (isFav) "ui/browse_bottom_fav_selected_gsw.png" else "ui/browse_bottom_fav_gsw.png",
+                sizeDp = 19,
+                onClick = {
                     if (db != null && art.caption.isNotBlank()) {
                         isFav = db.toggleFavorite(
                             itemType = "mingju",
@@ -771,26 +770,29 @@ private fun IllustrationFeedCard(
                 }
             )
             Spacer(Modifier.width(24.dp))
-            Icon(
-                imageVector = Icons.Default.AddBox,
-                contentDescription = "加入诗单",
-                tint = pal.inkMuted.copy(alpha = 0.75f),
-                modifier = Modifier.size(19.dp).clickable(onClick = onClick)
-            )
+            AssetToolbarIcon(assetPath = "ui/tool_bar_shidan_gsw.png", sizeDp = 19, onClick = onClick)
             Spacer(Modifier.weight(1f))
             if (onShare != null) {
-                Icon(
-                    imageVector = Icons.Default.Share,
-                    contentDescription = "制签分享",
-                    tint = pal.inkMuted.copy(alpha = 0.75f),
-                    modifier = Modifier.size(18.dp).clickable(onClick = onShare)
-                )
+                AssetToolbarIcon(assetPath = "ui/tool_bar_share_gsw.png", sizeDp = 19, onClick = onShare)
             }
         }
     }
 }
 
-/** 穿插在推荐流里的「古汉语字词 / 常识注解」米字格卡片（参照原作《鞠旅》样式） */
+@Composable
+private fun AssetToolbarIcon(assetPath: String, sizeDp: Int = 20, onClick: () -> Unit) {
+    val bmp = rememberAssetImage(assetPath)
+    if (bmp != null) {
+        androidx.compose.foundation.Image(
+            bitmap = bmp,
+            contentDescription = null,
+            modifier = Modifier.size(sizeDp.dp).clickable(onClick = onClick),
+            contentScale = ContentScale.Fit
+        )
+    }
+}
+
+/** 穿插在推荐流里的「古汉语字词 / 常识注解」原版米字格卡片 */
 @Composable
 private fun ZiciMiZiGeFeedCard(
     zici: Zici,
@@ -802,8 +804,7 @@ private fun ZiciMiZiGeFeedCard(
     val pinyins = remember(zici.pinyin) {
         zici.pinyin.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
     }
-    val gridColor = pal.sealRed.copy(alpha = 0.35f)
-    val dashColor = pal.sealRed.copy(alpha = 0.22f)
+    val miBg = rememberAssetImage("ui/mizige.png")
 
     Column(
         modifier = Modifier
@@ -814,7 +815,7 @@ private fun ZiciMiZiGeFeedCard(
             .padding(horizontal = 20.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // 顶部居中：拼音 + 朱红米字格汉字
+        // 顶部居中：拼音 + 原版 4.1.9 米字格汉字
         Row(
             horizontalArrangement = Arrangement.spacedBy(18.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -828,24 +829,16 @@ private fun ZiciMiZiGeFeedCard(
                     )
                     Spacer(Modifier.height(6.dp))
                     Box(
-                        modifier = Modifier.size(44.dp),
+                        modifier = Modifier.size(46.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val w = size.width
-                            val h = size.height
-                            val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 5f), 0f)
-                            // 外框
-                            drawRect(
-                                color = gridColor,
-                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.6f)
+                        if (miBg != null) {
+                            androidx.compose.foundation.Image(
+                                bitmap = miBg,
+                                contentDescription = null,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.FillBounds
                             )
-                            // 十字虚线
-                            drawLine(dashColor, Offset(w / 2f, 0f), Offset(w / 2f, h), strokeWidth = 1.1f, pathEffect = dash)
-                            drawLine(dashColor, Offset(0f, h / 2f), Offset(w, h / 2f), strokeWidth = 1.1f, pathEffect = dash)
-                            // 米字对角虚线
-                            drawLine(dashColor, Offset(0f, 0f), Offset(w, h), strokeWidth = 1f, pathEffect = dash)
-                            drawLine(dashColor, Offset(w, 0f), Offset(0f, h), strokeWidth = 1f, pathEffect = dash)
                         }
                         Text(
                             text = ch.toString(),
@@ -872,22 +865,35 @@ private fun ZiciMiZiGeFeedCard(
     }
 }
 
+/** 原版 4.1.9 真毛笔圆章按钮（译 / 注 / 赏） */
 @Composable
 private fun CardBadgeBtn(label: String, active: Boolean, pal: ManJuanPalette, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(26.dp)
-            .clip(CircleShape)
-            .background(if (active) pal.accent else Color.Transparent)
-            .border(1.dp, if (active) pal.accent else pal.inkMuted.copy(alpha = 0.4f), CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            fontSize = 11.sp,
-            color = if (active) Color.White else pal.inkMuted
+    val assetPath = when (label) {
+        "译" -> if (active) "ui/btn_yi_selected_gsw.png" else "ui/btn_yi_gsw.png"
+        "注" -> if (active) "ui/btn_zhu_selected_gsw.png" else "ui/btn_zhu_gsw.png"
+        "赏" -> if (active) "ui/btn_shang_selected_gsw.png" else "ui/btn_shang_gsw.png"
+        else -> if (active) "ui/btn_py_selected_gsw.png" else "ui/btn_py_gsw.png"
+    }
+    val bmp = rememberAssetImage(assetPath)
+    if (bmp != null) {
+        androidx.compose.foundation.Image(
+            bitmap = bmp,
+            contentDescription = label,
+            modifier = Modifier.size(27.dp).clickable(onClick = onClick),
+            contentScale = ContentScale.Fit
         )
+    } else {
+        Box(
+            modifier = Modifier
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(if (active) pal.accent else Color.Transparent)
+                .border(1.dp, if (active) pal.accent else pal.inkMuted.copy(alpha = 0.4f), CircleShape)
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(text = label, fontSize = 11.sp, color = if (active) Color.White else pal.inkMuted)
+        }
     }
 }
 
@@ -990,12 +996,12 @@ private fun PoemListCard(
 
         Spacer(Modifier.height(10.dp))
 
-        // 正文（舒展行距）
+        // 正文（智能按联断行 + 舒展行距）
         Text(
-            text = detailPoem.content,
+            text = formatClassicalVerse(detailPoem.content),
             fontFamily = fontFamily,
             fontSize = 16.sp,
-            lineHeight = 27.sp,
+            lineHeight = 28.sp,
             color = pal.ink,
             maxLines = 6,
             overflow = TextOverflow.Ellipsis
@@ -1046,7 +1052,7 @@ private fun PoemListCard(
         HorizontalDivider(color = pal.cardBorder.copy(alpha = 0.7f), thickness = 0.6.dp)
         Spacer(Modifier.height(10.dp))
 
-        // 底部轻盈操作栏（与参照图一致）
+        // 底部轻盈操作栏（采用原版 4.1.9 线框图标）
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -1062,13 +1068,14 @@ private fun PoemListCard(
                         )
                     }
                 }
+                AssetToolbarIcon(assetPath = "ui/tool_bar_shidan_gsw.png", sizeDp = 19, onClick = onClick)
                 ActionIcon(Icons.AutoMirrored.Filled.VolumeUp, "朗读", pal.inkMuted, 20, onPlay)
                 if (onShare != null) {
-                    ActionIcon(Icons.Default.Share, "分享签", pal.inkMuted, 19, onShare)
+                    AssetToolbarIcon(assetPath = "ui/tool_bar_share_gsw.png", sizeDp = 19, onClick = onShare)
                 }
             }
             Spacer(Modifier.weight(1f))
-            ActionIcon(Icons.Default.MoreVert, "详情", pal.inkMuted, 19, onClick)
+            AssetToolbarIcon(assetPath = "ui/tool_bar_more_gsw_home.png", sizeDp = 20, onClick = onClick)
         }
     }
 }

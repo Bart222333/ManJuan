@@ -304,9 +304,9 @@ fun PoemDetailScreen(
                         } else if (showPinyin && p.pinyinJson.isNotBlank()) {
                             PinyinContentBlock(p.pinyinJson, settings.fontSizeSp, fontFamily, pal)
                         } else {
-                            // 默认视图也支持点字查词，无需切换「划词模式」
+                            // 默认视图也支持点字查词，同时自动按联分行
                             SelectablePoemText(
-                                content = p.content,
+                                content = formatClassicalVerse(p.content),
                                 fontSizeSp = settings.fontSizeSp,
                                 fontFamily = fontFamily,
                                 pal = pal,

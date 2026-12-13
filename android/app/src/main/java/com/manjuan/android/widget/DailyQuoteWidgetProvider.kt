@@ -75,17 +75,17 @@ open class DailyQuoteWidgetProvider(
                 }
             }
 
-            val bgBmp = ShareCardRenderer.renderWidgetBackground(
-                context = context,
-                paper = settings.paper,
-                darkMode = settings.darkMode,
-                w = w,
-                h = h
-            )
-
             val layoutId = if (largePoemMode) R.layout.widget_daily_quote_large else R.layout.widget_daily_quote
             val views = RemoteViews(context.packageName, layoutId)
-            views.setImageViewBitmap(R.id.widget_card_image, bgBmp)
+            views.setInt(
+                R.id.widget_root,
+                "setBackgroundResource",
+                if (settings.darkMode) R.drawable.gsw_widget_bg_dark else R.drawable.gsw_widget_bg_light
+            )
+            views.setImageViewResource(
+                R.id.widget_refresh_btn,
+                if (settings.darkMode) R.drawable.gsw_widget_refresh_dark else R.drawable.gsw_widget_refresh
+            )
             if (largePoemMode) {
                 ShareCardRenderer.renderRandomIllustration(context)?.let { artBmp ->
                     views.setImageViewBitmap(R.id.widget_art_image, artBmp)
@@ -96,21 +96,23 @@ open class DailyQuoteWidgetProvider(
             views.setTextViewTextSize(
                 R.id.widget_quote_text,
                 android.util.TypedValue.COMPLEX_UNIT_SP,
-                if (w == h && w < 400) 15f else if (largePoemMode) 17f else 18f
+                if (w == h && w < 400) 15f else 17f
             )
             views.setTextColor(
                 R.id.widget_quote_text,
-                android.graphics.Color.parseColor(if (settings.darkMode) "#ECEAE0" else "#24241F")
+                android.graphics.Color.parseColor(if (settings.darkMode) "#ECEAE0" else "#333333")
             )
             views.setTextColor(
                 R.id.widget_source_text,
-                android.graphics.Color.parseColor(if (settings.darkMode) "#A8B49E" else "#5C5C52")
+                android.graphics.Color.parseColor(if (settings.darkMode) "#999999" else "#666666")
             )
-            views.setInt(
-                R.id.widget_source_bar,
-                "setBackgroundColor",
-                android.graphics.Color.parseColor(if (settings.darkMode) "#8CA07F" else "#9A9A8C")
-            )
+            if (!largePoemMode) {
+                views.setInt(
+                    R.id.widget_source_bar,
+                    "setBackgroundColor",
+                    android.graphics.Color.parseColor(if (settings.darkMode) "#7A7A70" else "#8C8C7E")
+                )
+            }
 
             val openIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -122,7 +124,10 @@ open class DailyQuoteWidgetProvider(
                 openIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            views.setOnClickPendingIntent(R.id.widget_card_image, openPi)
+            views.setOnClickPendingIntent(R.id.widget_content_box, openPi)
+            if (largePoemMode) {
+                views.setOnClickPendingIntent(R.id.widget_art_image, openPi)
+            }
 
             val nextIntent = Intent(context, providerClass).apply {
                 action = ACTION_NEXT

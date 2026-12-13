@@ -72,46 +72,64 @@ struct DailyQuoteWidgetView: View {
     let entry: DailyQuoteEntry
 
     var body: some View {
-        let pal = ManJuanPalette.forMode(dark: entry.darkMode)
-        ZStack {
-            pal.bgFallback
-            if let path = Bundle.main.path(forResource: entry.paper.imageName(darkMode: entry.darkMode), ofType: "png"),
-               let img = UIImage(contentsOfFile: path) {
-                Image(uiImage: img).resizable().scaledToFill()
-            }
-            (entry.darkMode ? Color.black.opacity(0.45) : Color(red: 0.93, green: 0.93, blue: 0.88).opacity(0.55))
+        let surface = entry.darkMode
+            ? Color(red: 0.125, green: 0.125, blue: 0.125)
+            : Color(red: 0.918, green: 0.910, blue: 0.859) // 原版 #EAE8DB
+        let primaryInk = entry.darkMode ? Color(red: 0.925, green: 0.918, blue: 0.878) : Color(red: 0.2, green: 0.2, blue: 0.2)
+        let secondaryInk = entry.darkMode ? Color(red: 0.6, green: 0.6, blue: 0.6) : Color(red: 0.4, green: 0.4, blue: 0.4)
 
-            VStack(alignment: .leading, spacing: 10) {
-                if family == .systemLarge,
-                   let artPath = Bundle.main.path(forResource: "art_\(Int.random(in: 1...8))", ofType: "jpg"),
-                   let artImg = UIImage(contentsOfFile: artPath) {
-                    Image(uiImage: artImg)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(height: 155)
-                        .clipped()
-                        .cornerRadius(12)
+        ZStack {
+            surface
+            if family == .systemLarge {
+                VStack(spacing: 0) {
+                    if let artPath = Bundle.main.path(forResource: "art_\(Int.random(in: 1...8))", ofType: "jpg"),
+                       let artImg = UIImage(contentsOfFile: artPath) {
+                        Image(uiImage: artImg)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .clipped()
+                    }
+                    VStack(spacing: 12) {
+                        Spacer()
+                        Text(entry.quote)
+                            .font(WidgetFontLoader.font(for: entry.font, size: 17))
+                            .foregroundColor(primaryInk)
+                            .multilineTextAlignment(.center)
+                            .lineSpacing(6)
+                            .lineLimit(4)
+                        Text(entry.source)
+                            .font(WidgetFontLoader.font(for: entry.font, size: 12.5))
+                            .foregroundColor(secondaryInk)
+                            .lineLimit(1)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 20)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                Spacer()
-                Text(entry.quote)
-                    .font(WidgetFontLoader.font(for: entry.font, size: family == .systemSmall ? 14 : 17))
-                    .foregroundColor(pal.ink)
-                    .multilineTextAlignment(.leading)
-                    .lineSpacing(5)
-                    .lineLimit(family == .systemLarge ? 4 : 3)
-                Spacer()
-                HStack(spacing: 6) {
-                    RoundedRectangle(cornerRadius: 1)
-                        .fill(pal.inkMuted.opacity(0.7))
-                        .frame(width: 2.5, height: 11)
-                    Text(entry.source)
-                        .font(WidgetFontLoader.font(for: entry.font, size: 11))
-                        .foregroundColor(pal.inkMuted)
-                        .lineLimit(1)
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
                     Spacer()
+                    Text(entry.quote)
+                        .font(WidgetFontLoader.font(for: entry.font, size: family == .systemSmall ? 14 : 17))
+                        .foregroundColor(primaryInk)
+                        .multilineTextAlignment(.leading)
+                        .lineSpacing(5)
+                        .lineLimit(3)
+                    Spacer()
+                    HStack(spacing: 6) {
+                        RoundedRectangle(cornerRadius: 1)
+                            .fill(secondaryInk.opacity(0.75))
+                            .frame(width: 2.5, height: 10)
+                        Text(entry.source)
+                            .font(WidgetFontLoader.font(for: entry.font, size: 11.5))
+                            .foregroundColor(secondaryInk)
+                            .lineLimit(1)
+                        Spacer()
+                    }
                 }
+                .padding(18)
             }
-            .padding(16)
         }
         .widgetURL(URL(string: "manjuan://poem/\(entry.poemId)"))
     }

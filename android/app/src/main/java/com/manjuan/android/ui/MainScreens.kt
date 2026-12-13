@@ -1433,9 +1433,9 @@ private fun AboutUpdateCard(syncMgr: WebDavSyncManager, pal: ManJuanPalette) {
     val scope = rememberCoroutineScope()
     val currentVersion = remember {
         try {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.1.2"
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.1.3"
         } catch (_: Exception) {
-            "1.1.2"
+            "1.1.3"
         }
     }
     var updateStatus by remember { mutableStateOf("") }
@@ -1447,11 +1447,11 @@ private fun AboutUpdateCard(syncMgr: WebDavSyncManager, pal: ManJuanPalette) {
             .clip(RoundedCornerShape(14.dp))
             .background(pal.card)
             .border(1.dp, pal.cardBorder, RoundedCornerShape(14.dp))
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("关于漫卷", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.accent)
+            Text("关于漫卷", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = pal.accent)
             Text("v$currentVersion", fontSize = 12.sp, color = pal.inkMuted)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1477,7 +1477,7 @@ private fun AboutUpdateCard(syncMgr: WebDavSyncManager, pal: ManJuanPalette) {
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = pal.accent),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).height(40.dp)
             ) { Text(if (checkingUpdate) "检查中..." else "检查更新", fontSize = 12.sp) }
             OutlinedButton(
                 onClick = {
@@ -1490,7 +1490,7 @@ private fun AboutUpdateCard(syncMgr: WebDavSyncManager, pal: ManJuanPalette) {
                         )
                     }
                 },
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).height(40.dp)
             ) { Text("打开发布页", color = pal.accent, fontSize = 12.sp) }
         }
         if (updateStatus.isNotBlank()) Text(updateStatus, fontSize = 12.sp, color = pal.translateGreen)
@@ -1508,7 +1508,8 @@ fun MineTab(
     val scope = rememberCoroutineScope()
     val pal = paletteFor(settings.darkMode)
     val configuration = LocalConfiguration.current
-    val compactWidth = configuration.screenWidthDp < 380
+    val compactWidth = configuration.screenWidthDp < 360
+    val pagePadding = if (compactWidth) 12.dp else 16.dp
     val syncMgr = remember { WebDavSyncManager() }
     val stats = remember { db.getDatabaseStats() }
 
@@ -1516,16 +1517,17 @@ fun MineTab(
     var webDavUser by remember(settings.webDavUser) { mutableStateOf(settings.webDavUser) }
     var webDavPass by remember(settings.webDavPassword) { mutableStateOf(settings.webDavPassword) }
     var syncStatus by remember { mutableStateOf("") }
+    var syncExpanded by remember { mutableStateOf(false) }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
       Column(
         modifier = Modifier
-            .widthIn(max = 640.dp)
+            .widthIn(max = 560.dp)
             .fillMaxWidth()
             .align(Alignment.TopCenter)
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(horizontal = pagePadding, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
       ) {
         Text("漫卷 · 设置", fontFamily = fontFamily, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = pal.ink)
         AboutUpdateCard(syncMgr = syncMgr, pal = pal)
@@ -1537,11 +1539,11 @@ fun MineTab(
                 .clip(RoundedCornerShape(14.dp))
                 .background(pal.card)
                 .border(1.dp, pal.cardBorder, RoundedCornerShape(14.dp))
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("墨韵夜间模式", fontFamily = fontFamily, fontSize = 15.sp, color = pal.ink)
+                Text("墨韵夜间模式", fontFamily = fontFamily, fontSize = 14.sp, color = pal.ink)
                 Switch(
                     checked = settings.darkMode,
                     onCheckedChange = {
@@ -1565,10 +1567,10 @@ fun MineTab(
                 .clip(RoundedCornerShape(14.dp))
                 .background(pal.card)
                 .border(1.dp, pal.cardBorder, RoundedCornerShape(14.dp))
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text("书刻字体（内置官方同款 3 套）", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.accent)
+            Text("书刻字体（内置官方同款 3 套）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.accent)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CalligraphyFont.entries.forEach { f ->
                     val active = settings.font == f
@@ -1581,9 +1583,9 @@ fun MineTab(
                                 onUpdateSettings(settings.copy(font = f))
                                 DailyQuoteWidgetProvider.refreshAll(context)
                             }
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
                     ) {
-                        Text(f.displayName, fontSize = 13.sp, color = if (active) Color.White else pal.ink)
+                        Text(f.displayName, fontSize = 12.sp, color = if (active) Color.White else pal.ink)
                     }
                 }
             }
@@ -1596,10 +1598,10 @@ fun MineTab(
                 .clip(RoundedCornerShape(14.dp))
                 .background(pal.card)
                 .border(1.dp, pal.cardBorder, RoundedCornerShape(14.dp))
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text("古风山水信纸（9 套昼夜主题）", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.accent)
+            Text("古风山水信纸（9 套昼夜主题）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.accent)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PaperTheme.entries.forEach { p ->
                     val active = settings.paper == p
@@ -1612,9 +1614,9 @@ fun MineTab(
                                 onUpdateSettings(settings.copy(paper = p))
                                 DailyQuoteWidgetProvider.refreshAll(context)
                             }
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
                     ) {
-                        Text(p.displayName, fontSize = 13.sp, color = if (active) Color.White else pal.ink)
+                        Text(p.displayName, fontSize = 12.sp, color = if (active) Color.White else pal.ink)
                     }
                 }
             }
@@ -1627,14 +1629,38 @@ fun MineTab(
                 .clip(RoundedCornerShape(14.dp))
                 .background(pal.card)
                 .border(1.dp, pal.cardBorder, RoundedCornerShape(14.dp))
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text("跨端同步（WebDAV / NAS & 剪贴板 JSON）", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.accent)
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { syncExpanded = !syncExpanded }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(Modifier.size(28.dp).clip(CircleShape).background(pal.accent.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Sync, contentDescription = null, tint = pal.accent, modifier = Modifier.size(16.dp))
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text("跨端同步", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.accent)
+                    Text("WebDAV / NAS · 剪贴板 JSON", fontSize = 11.sp, color = pal.inkMuted)
+                }
+                Icon(
+                    imageVector = if (syncExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = if (syncExpanded) "收起同步设置" else "展开同步设置",
+                    tint = pal.inkMuted,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            AnimatedVisibility(visible = syncExpanded) {
+              Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedTextField(
                 value = webDavUrl,
                 onValueChange = { webDavUrl = it },
-                label = { Text("WebDAV 目录地址 (如 NAS/坚果云)") },
+                label = { Text("WebDAV 目录地址", fontSize = 12.sp) },
+                textStyle = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = 14.sp),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -1642,7 +1668,8 @@ fun MineTab(
                 OutlinedTextField(
                     value = webDavUser,
                     onValueChange = { webDavUser = it },
-                    label = { Text("账号") },
+                    label = { Text("账号", fontSize = 12.sp) },
+                    textStyle = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = 14.sp),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1651,12 +1678,13 @@ fun MineTab(
                 OutlinedTextField(
                     value = webDavPass,
                     onValueChange = { webDavPass = it },
-                    label = { Text("密码") },
+                    label = { Text("密码", fontSize = 12.sp) },
+                    textStyle = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = 14.sp),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
-            if (compactWidth) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (compactWidth) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 userField()
                 passwordField()
             } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1665,7 +1693,7 @@ fun MineTab(
             }
             val actionModifier: Modifier = Modifier.weight(1f)
             if (compactWidth) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Button(onClick = {
                         onUpdateSettings(settings.copy(webDavUrl = webDavUrl, webDavUser = webDavUser, webDavPassword = webDavPass))
                         scope.launch {
@@ -1714,7 +1742,7 @@ fun MineTab(
                     modifier = actionModifier
                 ) { Text("拉取合并", color = pal.accent, fontSize = 12.sp) }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(
                     onClick = {
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -1740,6 +1768,8 @@ fun MineTab(
             if (syncStatus.isNotBlank()) {
                 Text(syncStatus, fontSize = 12.sp, color = pal.translateGreen)
             }
+              }
+            }
         }
 
         // 5. 本地离线库统计与小组件刷新
@@ -1749,7 +1779,7 @@ fun MineTab(
                 .clip(RoundedCornerShape(14.dp))
                 .background(pal.card)
                 .border(1.dp, pal.cardBorder, RoundedCornerShape(14.dp))
-                .padding(14.dp),
+                .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text("离线文库状态", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.accent)

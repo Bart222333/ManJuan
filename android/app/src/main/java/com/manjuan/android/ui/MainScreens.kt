@@ -354,9 +354,9 @@ fun WenkuTab(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("每日雅读 · 离线优先", fontSize = 12.sp, color = pal.inkMuted)
+                            Text("每日一读", fontSize = 12.sp, color = pal.inkMuted)
                             Text(
-                                text = if (refreshingRec) "刷新中..." else "↻ 换一批推荐",
+                                text = if (refreshingRec) "刷新中..." else "↻ 换一批",
                                 fontSize = 12.sp,
                                 color = pal.accent,
                                 fontWeight = FontWeight.Medium,
@@ -1038,16 +1038,7 @@ private fun PoemListCard(
             }
         }
 
-        if (poem.tags.isNotBlank()) {
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = poem.tags.replace(",", "   "),
-                fontSize = 12.sp,
-                color = pal.inkMuted.copy(alpha = 0.8f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+        // 左下角分类标签已按需求隐藏
 
         Spacer(Modifier.height(12.dp))
         HorizontalDivider(color = pal.cardBorder.copy(alpha = 0.7f), thickness = 0.6.dp)
@@ -1427,6 +1418,58 @@ fun ShelfTab(
 }
 
 /** 底部 Tab 4：我的（3 套书刻字体 + 9 套信纸 + WebDAV 同步 + 剪贴板备份 + 更新检查） */
+private enum class MineSubPage(val title: String) {
+    FontSize("正文字号"),
+    Font("书刻字体"),
+    Theme("古风山水信纸"),
+    Sync("跨端同步"),
+    Offline("离线文库"),
+    About("关于漫卷")
+}
+
+@Composable
+private fun MineRowDivider(pal: ManJuanPalette) {
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        thickness = 0.5.dp,
+        color = pal.cardBorder
+    )
+}
+
+@Composable
+private fun MineNavRow(
+    title: String,
+    subtitle: String? = null,
+    trailing: String? = null,
+    pal: ManJuanPalette,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = pal.ink)
+            if (!subtitle.isNullOrBlank()) {
+                Text(subtitle, fontSize = 12.sp, color = pal.inkMuted)
+            }
+        }
+        if (!trailing.isNullOrBlank()) {
+            Text(trailing, fontSize = 13.sp, color = pal.inkMuted)
+        }
+        Icon(
+            imageVector = Icons.Default.ChevronRight,
+            contentDescription = null,
+            tint = pal.inkMuted,
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
 @Composable
 private fun AboutUpdateCard(syncMgr: WebDavSyncManager, pal: ManJuanPalette) {
     val context = LocalContext.current
@@ -1444,17 +1487,28 @@ private fun AboutUpdateCard(syncMgr: WebDavSyncManager, pal: ManJuanPalette) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(pal.card)
-            .border(1.dp, pal.cardBorder, RoundedCornerShape(14.dp))
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+            .border(1.dp, pal.cardBorder, RoundedCornerShape(16.dp))
+            .padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("关于漫卷", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = pal.accent)
-            Text("v$currentVersion", fontSize = 12.sp, color = pal.inkMuted)
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(pal.accent),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("卷", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("漫卷 ManJuan", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = pal.ink)
+        Text("当前版本 v$currentVersion", fontSize = 12.sp, color = pal.inkMuted)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             Button(
                 enabled = !checkingUpdate,
                 onClick = {
@@ -1477,8 +1531,8 @@ private fun AboutUpdateCard(syncMgr: WebDavSyncManager, pal: ManJuanPalette) {
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = pal.accent),
-                modifier = Modifier.weight(1f).height(40.dp)
-            ) { Text(if (checkingUpdate) "检查中..." else "检查更新", fontSize = 12.sp) }
+                modifier = Modifier.weight(1f).height(42.dp)
+            ) { Text(if (checkingUpdate) "检查中..." else "检查更新", fontSize = 13.sp) }
             OutlinedButton(
                 onClick = {
                     runCatching {
@@ -1490,8 +1544,8 @@ private fun AboutUpdateCard(syncMgr: WebDavSyncManager, pal: ManJuanPalette) {
                         )
                     }
                 },
-                modifier = Modifier.weight(1f).height(40.dp)
-            ) { Text("打开发布页", color = pal.accent, fontSize = 12.sp) }
+                modifier = Modifier.weight(1f).height(42.dp)
+            ) { Text("打开发布页", color = pal.accent, fontSize = 13.sp) }
         }
         if (updateStatus.isNotBlank()) Text(updateStatus, fontSize = 12.sp, color = pal.translateGreen)
     }
@@ -1512,288 +1566,475 @@ fun MineTab(
     val pagePadding = if (compactWidth) 12.dp else 16.dp
     val syncMgr = remember { WebDavSyncManager() }
     val stats = remember { db.getDatabaseStats() }
+    val sizeMb = remember(stats) { String.format("%.2f", stats.third / (1024.0 * 1024.0)) }
+    val currentVersion = remember {
+        try {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.1.3"
+        } catch (_: Exception) {
+            "1.1.3"
+        }
+    }
 
+    var subPage by remember { mutableStateOf<MineSubPage?>(null) }
     var webDavUrl by remember(settings.webDavUrl) { mutableStateOf(settings.webDavUrl) }
     var webDavUser by remember(settings.webDavUser) { mutableStateOf(settings.webDavUser) }
     var webDavPass by remember(settings.webDavPassword) { mutableStateOf(settings.webDavPassword) }
     var syncStatus by remember { mutableStateOf("") }
-    var syncExpanded by remember { mutableStateOf(false) }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-      Column(
-        modifier = Modifier
-            .widthIn(max = 560.dp)
-            .fillMaxWidth()
-            .align(Alignment.TopCenter)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = pagePadding, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-      ) {
-        Text("漫卷 · 设置", fontFamily = fontFamily, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = pal.ink)
-        AboutUpdateCard(syncMgr = syncMgr, pal = pal)
+    androidx.activity.compose.BackHandler(enabled = subPage != null) {
+        subPage = null
+    }
 
-        // 1. 宣纸日间 / 墨韵夜间 + 字号
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(pal.card)
-                .border(1.dp, pal.cardBorder, RoundedCornerShape(14.dp))
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("墨韵夜间模式", fontFamily = fontFamily, fontSize = 14.sp, color = pal.ink)
-                Switch(
-                    checked = settings.darkMode,
-                    onCheckedChange = {
-                        onUpdateSettings(settings.copy(darkMode = it))
-                        DailyQuoteWidgetProvider.refreshAll(context)
-                    }
-                )
-            }
-            Text("正文字号：${settings.fontSizeSp.toInt()} sp", fontSize = 13.sp, color = pal.inkMuted)
-            Slider(
-                value = settings.fontSizeSp,
-                onValueChange = { onUpdateSettings(settings.copy(fontSizeSp = it)) },
-                valueRange = 15f..26f
-            )
-        }
-
-        // 2. 书刻字体切换
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(pal.card)
-                .border(1.dp, pal.cardBorder, RoundedCornerShape(14.dp))
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text("书刻字体（内置官方同款 3 套）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.accent)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CalligraphyFont.entries.forEach { f ->
-                    val active = settings.font == f
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (active) pal.accent else pal.bgFallback)
-                            .border(1.dp, pal.cardBorder, RoundedCornerShape(12.dp))
-                            .clickable {
-                                onUpdateSettings(settings.copy(font = f))
-                                DailyQuoteWidgetProvider.refreshAll(context)
-                            }
-                            .padding(horizontal = 10.dp, vertical = 7.dp)
-                    ) {
-                        Text(f.displayName, fontSize = 12.sp, color = if (active) Color.White else pal.ink)
-                    }
-                }
-            }
-        }
-
-        // 3. 9 套昼夜山水信纸
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(pal.card)
-                .border(1.dp, pal.cardBorder, RoundedCornerShape(14.dp))
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text("古风山水信纸（9 套昼夜主题）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.accent)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PaperTheme.entries.forEach { p ->
-                    val active = settings.paper == p
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (active) pal.accent else pal.bgFallback)
-                            .border(1.dp, pal.cardBorder, RoundedCornerShape(12.dp))
-                            .clickable {
-                                onUpdateSettings(settings.copy(paper = p))
-                                DailyQuoteWidgetProvider.refreshAll(context)
-                            }
-                            .padding(horizontal = 10.dp, vertical = 7.dp)
-                    ) {
-                        Text(p.displayName, fontSize = 12.sp, color = if (active) Color.White else pal.ink)
-                    }
-                }
-            }
-        }
-
-        // 4. WebDAV 与 JSON 跨端同步
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(pal.card)
-                .border(1.dp, pal.cardBorder, RoundedCornerShape(14.dp))
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable { syncExpanded = !syncExpanded }
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+    BoxWithConstraints(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+        val activeSubPage = subPage
+        if (activeSubPage != null) {
+            // 二级页面视图
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 560.dp)
+                    .fillMaxSize()
+                    .align(Alignment.TopCenter)
             ) {
-                Box(Modifier.size(28.dp).clip(CircleShape).background(pal.accent.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Sync, contentDescription = null, tint = pal.accent, modifier = Modifier.size(16.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = { subPage = null }) {
+                        Icon(
+                            imageVector = Icons.Default.ArrowBack,
+                            contentDescription = "返回",
+                            tint = pal.accent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("返回", color = pal.accent, fontSize = 14.sp)
+                    }
+                    Text(
+                        text = activeSubPage.title,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = pal.ink,
+                        modifier = Modifier.weight(1f),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                    Spacer(Modifier.width(68.dp))
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text("跨端同步", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.accent)
-                    Text("WebDAV / NAS · 剪贴板 JSON", fontSize = 11.sp, color = pal.inkMuted)
+                HorizontalDivider(thickness = 0.5.dp, color = pal.cardBorder)
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = pagePadding, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    when (activeSubPage) {
+                        MineSubPage.FontSize -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(pal.card)
+                                    .border(1.dp, pal.cardBorder, RoundedCornerShape(16.dp))
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("实时字号预览", fontSize = 12.sp, color = pal.inkMuted)
+                                Text(
+                                    "海内存知己，天涯若比邻。",
+                                    fontFamily = fontFamily,
+                                    fontSize = settings.fontSizeSp.sp,
+                                    lineHeight = (settings.fontSizeSp * 1.6f).sp,
+                                    color = pal.ink
+                                )
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(pal.card)
+                                    .border(1.dp, pal.cardBorder, RoundedCornerShape(16.dp))
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("正文字号", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = pal.ink)
+                                    Text("${settings.fontSizeSp.toInt()} sp", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.accent)
+                                }
+                                Slider(
+                                    value = settings.fontSizeSp,
+                                    onValueChange = { onUpdateSettings(settings.copy(fontSizeSp = it)) },
+                                    valueRange = 15f..26f,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = pal.accent,
+                                        activeTrackColor = pal.accent,
+                                        inactiveTrackColor = pal.accent.copy(alpha = 0.22f)
+                                    )
+                                )
+                            }
+                        }
+
+                        MineSubPage.Font -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(pal.card)
+                                    .border(1.dp, pal.cardBorder, RoundedCornerShape(16.dp))
+                                    .padding(16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text("实时排版预览", fontSize = 12.sp, color = pal.inkMuted)
+                                Text("床前明月光，疑是地上霜。", fontFamily = fontFamily, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = pal.ink)
+                                Text("举头望明月，低头思故乡。", fontFamily = fontFamily, fontSize = 14.sp, color = pal.inkMuted)
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(pal.card)
+                                    .border(1.dp, pal.cardBorder, RoundedCornerShape(16.dp))
+                            ) {
+                                CalligraphyFont.entries.forEachIndexed { index, f ->
+                                    val active = settings.font == f
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(if (active) pal.accent.copy(alpha = 0.08f) else Color.Transparent)
+                                            .clickable {
+                                                onUpdateSettings(settings.copy(font = f))
+                                                DailyQuoteWidgetProvider.refreshAll(context)
+                                            }
+                                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(f.displayName, fontSize = 15.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal, color = pal.ink)
+                                        if (active) {
+                                            Text("✓", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = pal.accent)
+                                        }
+                                    }
+                                    if (index < CalligraphyFont.entries.lastIndex) MineRowDivider(pal)
+                                }
+                            }
+                        }
+
+                        MineSubPage.Theme -> {
+                            val rows = PaperTheme.entries.chunked(3)
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                rows.forEach { rowItems ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        rowItems.forEach { p ->
+                                            val active = settings.paper == p
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .background(if (active) pal.accent else pal.card)
+                                                    .border(
+                                                        width = if (active) 1.5.dp else 1.dp,
+                                                        color = if (active) pal.accent else pal.cardBorder,
+                                                        shape = RoundedCornerShape(14.dp)
+                                                    )
+                                                    .clickable {
+                                                        onUpdateSettings(settings.copy(paper = p))
+                                                        DailyQuoteWidgetProvider.refreshAll(context)
+                                                    }
+                                                    .padding(vertical = 16.dp, horizontal = 8.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                    Text(p.displayName, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (active) Color.White else pal.ink)
+                                                    Text(if (active) "使用中" else "昼夜主题", fontSize = 11.sp, color = if (active) Color.White.copy(alpha = 0.85f) else pal.inkMuted)
+                                                }
+                                            }
+                                        }
+                                        repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                                    }
+                                }
+                            }
+                        }
+
+                        MineSubPage.Sync -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(pal.card)
+                                    .border(1.dp, pal.cardBorder, RoundedCornerShape(16.dp))
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("WebDAV 云端同步（NAS / 坚果云）", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.ink)
+                                OutlinedTextField(
+                                    value = webDavUrl,
+                                    onValueChange = { webDavUrl = it },
+                                    label = { Text("WebDAV 目录地址", fontSize = 12.sp) },
+                                    textStyle = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = 14.sp),
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                val userField: @Composable () -> Unit = {
+                                    OutlinedTextField(
+                                        value = webDavUser,
+                                        onValueChange = { webDavUser = it },
+                                        label = { Text("账号", fontSize = 12.sp) },
+                                        textStyle = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = 14.sp),
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                                val passwordField: @Composable () -> Unit = {
+                                    OutlinedTextField(
+                                        value = webDavPass,
+                                        onValueChange = { webDavPass = it },
+                                        label = { Text("密码", fontSize = 12.sp) },
+                                        textStyle = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = 14.sp),
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                                if (compactWidth) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    userField()
+                                    passwordField()
+                                } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Box(Modifier.weight(1f)) { userField() }
+                                    Box(Modifier.weight(1f)) { passwordField() }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        onClick = {
+                                            onUpdateSettings(settings.copy(webDavUrl = webDavUrl, webDavUser = webDavUser, webDavPassword = webDavPass))
+                                            scope.launch {
+                                                syncStatus = "正在上传至 WebDAV..."
+                                                val res = syncMgr.uploadJson(webDavUrl, webDavUser, webDavPass, db.exportUserDataJson())
+                                                syncStatus = res.getOrElse { it.message ?: "上传失败" }
+                                            }
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = pal.accent),
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("上传同步", fontSize = 12.sp) }
+                                    OutlinedButton(
+                                        onClick = {
+                                            onUpdateSettings(settings.copy(webDavUrl = webDavUrl, webDavUser = webDavUser, webDavPassword = webDavPass))
+                                            scope.launch {
+                                                syncStatus = "正在从 WebDAV 拉取..."
+                                                val res = syncMgr.downloadJson(webDavUrl, webDavUser, webDavPass)
+                                                syncStatus = res.fold(
+                                                    onSuccess = {
+                                                        val (f, p) = db.importUserDataJson(it)
+                                                        "已同步合并：$f 条收藏、$p 条古籍进度"
+                                                    },
+                                                    onFailure = { it.message ?: "拉取失败" }
+                                                )
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("拉取合并", color = pal.accent, fontSize = 12.sp) }
+                                }
+                                if (syncStatus.isNotBlank()) {
+                                    Text(syncStatus, fontSize = 12.sp, color = pal.translateGreen)
+                                }
+                            }
+
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(pal.card)
+                                    .border(1.dp, pal.cardBorder, RoundedCornerShape(16.dp))
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("剪贴板 JSON 速传", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.ink)
+                                Text("适合无 WebDAV 时在 iPhone / Android 间快速迁移书架与阅读进度。", fontSize = 12.sp, color = pal.inkMuted)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                            cm.setPrimaryClip(ClipData.newPlainText("ManJuanSync", db.exportUserDataJson()))
+                                            Toast.makeText(context, "已导出同步 JSON 到剪贴板", Toast.LENGTH_SHORT).show()
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("导出到剪贴板", color = pal.ink, fontSize = 12.sp) }
+                                    OutlinedButton(
+                                        onClick = {
+                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                            val text = cm.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+                                            if (text.contains("manjuan-sync-v1")) {
+                                                val (f, p) = db.importUserDataJson(text)
+                                                Toast.makeText(context, "已导入 $f 条收藏、$p 条古籍进度", Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                Toast.makeText(context, "剪贴板中无有效的漫卷同步 JSON", Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("从剪贴板导入", color = pal.ink, fontSize = 12.sp) }
+                                }
+                            }
+                        }
+
+                        MineSubPage.Offline -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(pal.card)
+                                    .border(1.dp, pal.cardBorder, RoundedCornerShape(16.dp))
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("已缓存诗文", fontSize = 14.sp, color = pal.inkMuted)
+                                    Text("${stats.first} 篇", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.ink)
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("古籍章节", fontSize = 14.sp, color = pal.inkMuted)
+                                    Text("${stats.second} 章", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.ink)
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("占用空间", fontSize = 14.sp, color = pal.inkMuted)
+                                    Text("$sizeMb MB", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.ink)
+                                }
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(pal.card)
+                                    .border(1.dp, pal.cardBorder, RoundedCornerShape(16.dp))
+                                    .clickable {
+                                        DailyQuoteWidgetProvider.refreshAll(context)
+                                        Toast.makeText(context, "已刷新桌面「每日名句」小组件", Toast.LENGTH_SHORT).show()
+                                    }
+                                    .padding(16.dp)
+                            ) {
+                                Text("立即刷新桌面每日名句小组件", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = pal.accent)
+                            }
+                        }
+
+                        MineSubPage.About -> {
+                            AboutUpdateCard(syncMgr = syncMgr, pal = pal)
+                        }
+                    }
+                    Spacer(Modifier.height(24.dp))
                 }
-                Icon(
-                    imageVector = if (syncExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    contentDescription = if (syncExpanded) "收起同步设置" else "展开同步设置",
-                    tint = pal.inkMuted,
-                    modifier = Modifier.size(20.dp)
-                )
             }
-            AnimatedVisibility(visible = syncExpanded) {
-              Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedTextField(
-                value = webDavUrl,
-                onValueChange = { webDavUrl = it },
-                label = { Text("WebDAV 目录地址", fontSize = 12.sp) },
-                textStyle = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = 14.sp),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            val userField: @Composable () -> Unit = {
-                OutlinedTextField(
-                    value = webDavUser,
-                    onValueChange = { webDavUser = it },
-                    label = { Text("账号", fontSize = 12.sp) },
-                    textStyle = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = 14.sp),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            val passwordField: @Composable () -> Unit = {
-                OutlinedTextField(
-                    value = webDavPass,
-                    onValueChange = { webDavPass = it },
-                    label = { Text("密码", fontSize = 12.sp) },
-                    textStyle = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = 14.sp),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            if (compactWidth) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                userField()
-                passwordField()
-            } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.weight(1f)) { userField() }
-                Box(Modifier.weight(1f)) { passwordField() }
-            }
-            val actionModifier: Modifier = Modifier.weight(1f)
-            if (compactWidth) {
+        } else {
+            // 一级「我的」主页面
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 560.dp)
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = pagePadding, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Text("我的", fontFamily = fontFamily, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = pal.ink)
+
+                // 分组 1：阅读与外观
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Button(onClick = {
-                        onUpdateSettings(settings.copy(webDavUrl = webDavUrl, webDavUser = webDavUser, webDavPassword = webDavPass))
-                        scope.launch {
-                            syncStatus = "正在上传至 WebDAV..."
-                            val res = syncMgr.uploadJson(webDavUrl, webDavUser, webDavPass, db.exportUserDataJson())
-                            syncStatus = res.getOrElse { it.message ?: "上传失败" }
-                        }
-                    }, colors = ButtonDefaults.buttonColors(containerColor = pal.accent), modifier = Modifier.fillMaxWidth()) { Text("上传同步", fontSize = 12.sp) }
-                    OutlinedButton(onClick = {
-                        onUpdateSettings(settings.copy(webDavUrl = webDavUrl, webDavUser = webDavUser, webDavPassword = webDavPass))
-                        scope.launch {
-                            syncStatus = "正在从 WebDAV 拉取..."
-                            val res = syncMgr.downloadJson(webDavUrl, webDavUser, webDavPass)
-                            syncStatus = res.fold(onSuccess = { val (f, p) = db.importUserDataJson(it); "已同步合并：$f 条收藏、$p 条古籍进度" }, onFailure = { it.message ?: "拉取失败" })
-                        }
-                    }, modifier = Modifier.fillMaxWidth()) { Text("拉取合并", color = pal.accent, fontSize = 12.sp) }
-                }
-            } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = {
-                        onUpdateSettings(settings.copy(webDavUrl = webDavUrl, webDavUser = webDavUser, webDavPassword = webDavPass))
-                        scope.launch {
-                            syncStatus = "正在上传至 WebDAV..."
-                            val res = syncMgr.uploadJson(webDavUrl, webDavUser, webDavPass, db.exportUserDataJson())
-                            syncStatus = res.getOrElse { it.message ?: "上传失败" }
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = pal.accent),
-                    modifier = actionModifier
-                ) { Text("上传同步", fontSize = 12.sp) }
-                OutlinedButton(
-                    onClick = {
-                        onUpdateSettings(settings.copy(webDavUrl = webDavUrl, webDavUser = webDavUser, webDavPassword = webDavPass))
-                        scope.launch {
-                            syncStatus = "正在从 WebDAV 拉取..."
-                            val res = syncMgr.downloadJson(webDavUrl, webDavUser, webDavPass)
-                            syncStatus = res.fold(
-                                onSuccess = {
-                                    val (f, p) = db.importUserDataJson(it)
-                                    "已同步合并：$f 条收藏、$p 条古籍进度"
+                    Text("阅读与外观", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = pal.inkMuted, modifier = Modifier.padding(start = 4.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(pal.card)
+                            .border(1.dp, pal.cardBorder, RoundedCornerShape(16.dp))
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("墨韵夜间模式", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = pal.ink)
+                                Text("低饱和暗色护眼底板", fontSize = 12.sp, color = pal.inkMuted)
+                            }
+                            Switch(
+                                checked = settings.darkMode,
+                                onCheckedChange = {
+                                    onUpdateSettings(settings.copy(darkMode = it))
+                                    DailyQuoteWidgetProvider.refreshAll(context)
                                 },
-                                onFailure = { it.message ?: "拉取失败" }
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = pal.accent
+                                )
                             )
                         }
-                    },
-                    modifier = actionModifier
-                ) { Text("拉取合并", color = pal.accent, fontSize = 12.sp) }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(
-                    onClick = {
-                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        cm.setPrimaryClip(ClipData.newPlainText("ManJuanSync", db.exportUserDataJson()))
-                        Toast.makeText(context, "已导出同步 JSON 到剪贴板", Toast.LENGTH_SHORT).show()
-                    },
-                    modifier = Modifier.weight(1f)
-                ) { Text("导出到剪贴板", color = pal.ink, fontSize = 12.sp) }
-                OutlinedButton(
-                    onClick = {
-                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        val text = cm.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
-                        if (text.contains("manjuan-sync-v1")) {
-                            val (f, p) = db.importUserDataJson(text)
-                            Toast.makeText(context, "已导入 $f 条收藏、$p 条古籍进度", Toast.LENGTH_SHORT).show()
-                        } else {
-                            Toast.makeText(context, "剪贴板中无有效的漫卷同步 JSON", Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    modifier = Modifier.weight(1f)
-                ) { Text("从剪贴板导入", color = pal.ink, fontSize = 12.sp) }
-            }
-            if (syncStatus.isNotBlank()) {
-                Text(syncStatus, fontSize = 12.sp, color = pal.translateGreen)
-            }
-              }
+                        MineRowDivider(pal)
+                        MineNavRow(
+                            title = "正文字号",
+                            trailing = "${settings.fontSizeSp.toInt()} sp",
+                            pal = pal,
+                            onClick = { subPage = MineSubPage.FontSize }
+                        )
+                        MineRowDivider(pal)
+                        MineNavRow(
+                            title = "书刻字体",
+                            trailing = settings.font.displayName,
+                            pal = pal,
+                            onClick = { subPage = MineSubPage.Font }
+                        )
+                        MineRowDivider(pal)
+                        MineNavRow(
+                            title = "古风山水信纸",
+                            trailing = settings.paper.displayName,
+                            pal = pal,
+                            onClick = { subPage = MineSubPage.Theme }
+                        )
+                    }
+                }
+
+                // 分组 2：数据与离线
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("数据与离线", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = pal.inkMuted, modifier = Modifier.padding(start = 4.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(pal.card)
+                            .border(1.dp, pal.cardBorder, RoundedCornerShape(16.dp))
+                    ) {
+                        MineNavRow(
+                            title = "跨端同步",
+                            subtitle = "WebDAV / 剪贴板 JSON",
+                            pal = pal,
+                            onClick = { subPage = MineSubPage.Sync }
+                        )
+                        MineRowDivider(pal)
+                        MineNavRow(
+                            title = "离线文库",
+                            subtitle = "${stats.first} 篇诗文 · ${stats.second} 章古籍 · $sizeMb MB",
+                            pal = pal,
+                            onClick = { subPage = MineSubPage.Offline }
+                        )
+                    }
+                }
+
+                // 分组 3：关于
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(pal.card)
+                        .border(1.dp, pal.cardBorder, RoundedCornerShape(16.dp))
+                ) {
+                    MineNavRow(
+                        title = "关于漫卷",
+                        trailing = "v$currentVersion",
+                        pal = pal,
+                        onClick = { subPage = MineSubPage.About }
+                    )
+                }
+
+                Spacer(Modifier.height(24.dp))
             }
         }
-
-        // 5. 本地离线库统计与小组件刷新
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(pal.card)
-                .border(1.dp, pal.cardBorder, RoundedCornerShape(14.dp))
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text("离线文库状态", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.accent)
-            val sizeMb = String.format("%.2f", stats.third / (1024.0 * 1024.0))
-            Text("已缓存诗文 ${stats.first} 篇 · 古籍章节 ${stats.second} 章 · 占用 $sizeMb MB", fontSize = 12.sp, color = pal.inkMuted)
-            TextButton(onClick = {
-                DailyQuoteWidgetProvider.refreshAll(context)
-                Toast.makeText(context, "已刷新桌面「每日名句」小组件", Toast.LENGTH_SHORT).show()
-            }) {
-                Text("立即刷新桌面每日名句小组件", color = pal.accent, fontSize = 12.sp)
-            }
-        }
-
-        Spacer(Modifier.height(24.dp))
-      }
     }
 }

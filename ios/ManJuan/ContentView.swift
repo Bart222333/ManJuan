@@ -274,9 +274,9 @@ struct WenkuTabView: View {
                     ScrollView {
                         LazyVStack(spacing: 14) {
                             HStack {
-                                Text("每日雅读 · 离线优先").font(.caption).foregroundColor(pal.inkMuted)
+                                Text("每日一读").font(.caption).foregroundColor(pal.inkMuted)
                                 Spacer()
-                                Button("↻ 换一批推荐") {
+                                Button("↻ 换一批") {
                                     Task {
                                         isLoading = true
                                         let (live, arts) = await GuwendaoClient.shared.fetchRecommendationsWithArt(page: Int.random(in: 1...5))
@@ -630,11 +630,7 @@ struct WenkuTabView: View {
                 .lineSpacing(8)
                 .lineLimit(6)
 
-            if !p.tags.isEmpty {
-                Text(p.tags.replacingOccurrences(of: ",", with: "   "))
-                    .font(.system(size: 12))
-                    .foregroundColor(pal.inkMuted.opacity(0.85))
-            }
+            // 左下角分类标签已按需求隐藏
 
             Divider().background(pal.cardBorder)
 
@@ -1333,61 +1329,264 @@ struct ShelfTabView: View {
 
 struct MineTabView: View {
     @EnvironmentObject var settings: AppSettingsStore
-    @State private var syncMsg = ""
-    @State private var updateMsg = ""
-    @State private var checkingUpdate = false
+
+    var body: some View {
+        let pal = ManJuanPalette.forMode(dark: settings.darkMode)
+        let curVer = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.3"
+
+        NavigationView {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Text("我的")
+                        .font(settings.font.swiftUIFont(size: 24))
+                        .bold()
+                        .foregroundColor(pal.ink)
+
+                    // 分组 1：阅读与外观
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("阅读与外观")
+                            .font(.caption)
+                            .foregroundColor(pal.inkMuted)
+                            .padding(.leading, 4)
+
+                        VStack(spacing: 0) {
+                            Toggle(isOn: $settings.darkMode) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("墨韵夜间模式").font(.body).foregroundColor(pal.ink)
+                                    Text("低饱和暗色护眼底板").font(.caption).foregroundColor(pal.inkMuted)
+                                }
+                            }
+                            .tint(pal.accent)
+                            .onChange(of: settings.darkMode) { _ in WidgetCenter.shared.reloadAllTimelines() }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+
+                            Divider().padding(.horizontal, 16)
+
+                            NavigationLink(destination: FontSizeSettingsView()) {
+                                MineNavRowLabel(title: "正文字号", subtitle: nil, trailing: "\(Int(settings.fontSize)) pt", pal: pal)
+                            }
+
+                            Divider().padding(.horizontal, 16)
+
+                            NavigationLink(destination: FontSettingsView()) {
+                                MineNavRowLabel(title: "书刻字体", subtitle: nil, trailing: settings.font.displayName, pal: pal)
+                            }
+
+                            Divider().padding(.horizontal, 16)
+
+                            NavigationLink(destination: PaperThemeSettingsView()) {
+                                MineNavRowLabel(title: "古风山水信纸", subtitle: nil, trailing: settings.paper.displayName, pal: pal)
+                            }
+                        }
+                        .background(pal.card)
+                        .cornerRadius(16)
+                    }
+
+                    // 分组 2：数据与离线
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("数据与离线")
+                            .font(.caption)
+                            .foregroundColor(pal.inkMuted)
+                            .padding(.leading, 4)
+
+                        VStack(spacing: 0) {
+                            NavigationLink(destination: SyncSettingsView()) {
+                                MineNavRowLabel(title: "跨端同步", subtitle: "WebDAV / 剪贴板 JSON", trailing: nil, pal: pal)
+                            }
+                        }
+                        .background(pal.card)
+                        .cornerRadius(16)
+                    }
+
+                    // 分组 3：关于
+                    VStack(spacing: 0) {
+                        NavigationLink(destination: AboutSettingsView()) {
+                            MineNavRowLabel(title: "关于漫卷", subtitle: nil, trailing: "v\(curVer)", pal: pal)
+                        }
+                    }
+                    .background(pal.card)
+                    .cornerRadius(16)
+                }
+                .padding(16)
+            }
+            .background(pal.bgFallback.ignoresSafeArea())
+            .navigationBarHidden(true)
+        }
+        .navigationViewStyle(.stack)
+    }
+}
+
+private struct MineNavRowLabel: View {
+    let title: String
+    let subtitle: String?
+    let trailing: String?
+    let pal: ManJuanPalette
+
+    var body: some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.body).foregroundColor(pal.ink)
+                if let subtitle = subtitle, !subtitle.isEmpty {
+                    Text(subtitle).font(.caption).foregroundColor(pal.inkMuted)
+                }
+            }
+            Spacer()
+            if let trailing = trailing, !trailing.isEmpty {
+                Text(trailing).font(.subheadline).foregroundColor(pal.inkMuted)
+            }
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundColor(pal.inkMuted)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13)
+        .contentShape(Rectangle())
+    }
+}
+
+private struct FontSizeSettingsView: View {
+    @EnvironmentObject var settings: AppSettingsStore
 
     var body: some View {
         let pal = ManJuanPalette.forMode(dark: settings.darkMode)
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("漫卷 · 设置").font(settings.font.swiftUIFont(size: 20)).foregroundColor(pal.ink)
+            VStack(spacing: 14) {
+                VStack(spacing: 8) {
+                    Text("实时字号预览").font(.caption).foregroundColor(pal.inkMuted)
+                    Text("海内存知己，天涯若比邻。")
+                        .font(settings.font.swiftUIFont(size: settings.fontSize))
+                        .foregroundColor(pal.ink)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(16)
+                .background(pal.card)
+                .cornerRadius(16)
 
-                VStack(alignment: .leading, spacing: 10) {
-                    Toggle("墨韵夜间模式", isOn: $settings.darkMode)
-                        .onChange(of: settings.darkMode) { _ in WidgetCenter.shared.reloadAllTimelines() }
-                    Text("正文字号：\(Int(settings.fontSize)) pt").font(.caption).foregroundColor(pal.inkMuted)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("正文字号").font(.body).foregroundColor(pal.ink)
+                        Spacer()
+                        Text("\(Int(settings.fontSize)) pt").font(.subheadline.bold()).foregroundColor(pal.accent)
+                    }
                     Slider(value: $settings.fontSize, in: 15...26, step: 1)
-                }.padding(14).background(pal.card).cornerRadius(14)
+                        .tint(pal.accent)
+                }
+                .padding(16)
+                .background(pal.card)
+                .cornerRadius(16)
+            }
+            .padding(16)
+        }
+        .background(pal.bgFallback.ignoresSafeArea())
+        .navigationTitle("正文字号")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
 
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("书刻字体（官方同款 3 套）").font(.caption.bold()).foregroundColor(pal.accent)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(CalligraphyFont.allCases) { f in
-                                Button(f.displayName) {
-                                    settings.font = f
-                                    WidgetCenter.shared.reloadAllTimelines()
+private struct FontSettingsView: View {
+    @EnvironmentObject var settings: AppSettingsStore
+
+    var body: some View {
+        let pal = ManJuanPalette.forMode(dark: settings.darkMode)
+        ScrollView {
+            VStack(spacing: 14) {
+                VStack(spacing: 6) {
+                    Text("实时排版预览").font(.caption).foregroundColor(pal.inkMuted)
+                    Text("床前明月光，疑是地上霜。")
+                        .font(settings.font.swiftUIFont(size: 18))
+                        .foregroundColor(pal.ink)
+                    Text("举头望明月，低头思故乡。")
+                        .font(settings.font.swiftUIFont(size: 14))
+                        .foregroundColor(pal.inkMuted)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(16)
+                .background(pal.card)
+                .cornerRadius(16)
+
+                VStack(spacing: 0) {
+                    ForEach(Array(CalligraphyFont.allCases.enumerated()), id: \.element.id) { idx, f in
+                        Button {
+                            settings.font = f
+                            WidgetCenter.shared.reloadAllTimelines()
+                        } label: {
+                            HStack {
+                                Text(f.displayName).font(.body).foregroundColor(pal.ink)
+                                Spacer()
+                                if settings.font == f {
+                                    Image(systemName: "checkmark")
+                                        .font(.body.weight(.semibold))
+                                        .foregroundColor(pal.accent)
                                 }
-                                .font(.caption)
-                                .foregroundColor(settings.font == f ? .white : pal.ink)
-                                .padding(.horizontal, 12).padding(.vertical, 8)
-                                .background(settings.font == f ? pal.accent : pal.bgFallback).cornerRadius(10)
                             }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 14)
+                            .background(settings.font == f ? pal.accent.opacity(0.08) : Color.clear)
+                        }
+                        if idx < CalligraphyFont.allCases.count - 1 {
+                            Divider().padding(.horizontal, 16)
                         }
                     }
-                }.padding(14).background(pal.card).cornerRadius(14)
+                }
+                .background(pal.card)
+                .cornerRadius(16)
+            }
+            .padding(16)
+        }
+        .background(pal.bgFallback.ignoresSafeArea())
+        .navigationTitle("书刻字体")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
 
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("古风山水信纸（9 套昼夜主题）").font(.caption.bold()).foregroundColor(pal.accent)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(PaperTheme.allCases) { p in
-                                Button(p.displayName) {
-                                    settings.paper = p
-                                    WidgetCenter.shared.reloadAllTimelines()
-                                }
-                                .font(.caption)
-                                .foregroundColor(settings.paper == p ? .white : pal.ink)
-                                .padding(.horizontal, 12).padding(.vertical, 8)
-                                .background(settings.paper == p ? pal.accent : pal.bgFallback).cornerRadius(10)
-                            }
+private struct PaperThemeSettingsView: View {
+    @EnvironmentObject var settings: AppSettingsStore
+    private let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+
+    var body: some View {
+        let pal = ManJuanPalette.forMode(dark: settings.darkMode)
+        ScrollView {
+            LazyVGrid(columns: columns, spacing: 10) {
+                ForEach(PaperTheme.allCases) { p in
+                    let active = settings.paper == p
+                    Button {
+                        settings.paper = p
+                        WidgetCenter.shared.reloadAllTimelines()
+                    } label: {
+                        VStack(spacing: 4) {
+                            Text(p.displayName)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundColor(active ? .white : pal.ink)
+                            Text(active ? "使用中" : "昼夜主题")
+                                .font(.caption2)
+                                .foregroundColor(active ? .white.opacity(0.85) : pal.inkMuted)
                         }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 16)
+                        .background(active ? pal.accent : pal.card)
+                        .cornerRadius(14)
                     }
-                }.padding(14).background(pal.card).cornerRadius(14)
+                }
+            }
+            .padding(16)
+        }
+        .background(pal.bgFallback.ignoresSafeArea())
+        .navigationTitle("古风山水信纸")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
 
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("跨端同步（WebDAV / NAS & 剪贴板 JSON）").font(.caption.bold()).foregroundColor(pal.accent)
+private struct SyncSettingsView: View {
+    @EnvironmentObject var settings: AppSettingsStore
+    @State private var syncMsg = ""
+
+    var body: some View {
+        let pal = ManJuanPalette.forMode(dark: settings.darkMode)
+        ScrollView {
+            VStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("WebDAV 云端同步（NAS / 坚果云）").font(.subheadline.bold()).foregroundColor(pal.ink)
                     TextField("WebDAV 目录地址", text: $settings.webDavUrl).textFieldStyle(.roundedBorder)
                     HStack {
                         TextField("账号", text: $settings.webDavUser).textFieldStyle(.roundedBorder)
@@ -1417,11 +1616,19 @@ struct MineTabView: View {
                             }
                         }.buttonStyle(.bordered)
                     }
+                }
+                .padding(16)
+                .background(pal.card)
+                .cornerRadius(16)
+
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("剪贴板 JSON 速传").font(.subheadline.bold()).foregroundColor(pal.ink)
+                    Text("适合无 WebDAV 时在 iPhone / Android 间快速迁移书架与阅读进度。").font(.caption).foregroundColor(pal.inkMuted)
                     HStack {
                         Button("导出到剪贴板") {
                             UIPasteboard.general.string = ManJuanDatabase.shared.exportUserDataJson()
                             syncMsg = "已复制漫卷同步 JSON 至剪贴板"
-                        }.font(.caption)
+                        }.buttonStyle(.bordered)
                         Spacer()
                         Button("从剪贴板导入") {
                             let str = UIPasteboard.general.string ?? ""
@@ -1431,19 +1638,46 @@ struct MineTabView: View {
                             } else {
                                 syncMsg = "剪贴板无有效同步数据"
                             }
-                        }.font(.caption)
+                        }.buttonStyle(.bordered)
                     }
-                    if !syncMsg.isEmpty { Text(syncMsg).font(.caption).foregroundColor(pal.translateGreen) }
-                }.padding(14).background(pal.card).cornerRadius(14)
+                }
+                .padding(16)
+                .background(pal.card)
+                .cornerRadius(16)
 
-                VStack(alignment: .leading, spacing: 10) {
-                    let curVer = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.1"
-                    HStack {
-                        Text("关于漫卷").font(.caption.bold()).foregroundColor(pal.accent)
-                        Spacer()
-                        Text("v\(curVer)").font(.caption).foregroundColor(pal.inkMuted)
-                    }
-                    HStack {
+                if !syncMsg.isEmpty {
+                    Text(syncMsg).font(.caption).foregroundColor(pal.translateGreen)
+                }
+            }
+            .padding(16)
+        }
+        .background(pal.bgFallback.ignoresSafeArea())
+        .navigationTitle("跨端同步")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct AboutSettingsView: View {
+    @EnvironmentObject var settings: AppSettingsStore
+    @State private var updateMsg = ""
+    @State private var checkingUpdate = false
+
+    var body: some View {
+        let pal = ManJuanPalette.forMode(dark: settings.darkMode)
+        let curVer = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.3"
+
+        ScrollView {
+            VStack(spacing: 14) {
+                VStack(spacing: 10) {
+                    Text("卷")
+                        .font(.title2.bold())
+                        .foregroundColor(.white)
+                        .frame(width: 52, height: 52)
+                        .background(pal.accent)
+                        .cornerRadius(14)
+                    Text("漫卷 ManJuan").font(.headline).foregroundColor(pal.ink)
+                    Text("当前版本 v\(curVer)").font(.caption).foregroundColor(pal.inkMuted)
+                    HStack(spacing: 12) {
                         Button(checkingUpdate ? "检查中..." : "检查更新") {
                             checkingUpdate = true
                             updateMsg = "正在检查更新..."
@@ -1467,9 +1701,20 @@ struct MineTabView: View {
                             }
                         }.buttonStyle(.bordered)
                     }
-                    if !updateMsg.isEmpty { Text(updateMsg).font(.caption).foregroundColor(pal.translateGreen) }
-                }.padding(14).background(pal.card).cornerRadius(14)
-            }.padding(16)
+                    .padding(.top, 6)
+                    if !updateMsg.isEmpty {
+                        Text(updateMsg).font(.caption).foregroundColor(pal.translateGreen)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(20)
+                .background(pal.card)
+                .cornerRadius(16)
+            }
+            .padding(16)
         }
+        .background(pal.bgFallback.ignoresSafeArea())
+        .navigationTitle("关于漫卷")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

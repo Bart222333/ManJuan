@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import com.manjuan.android.audio.AudioTrack
 import com.manjuan.android.audio.PlayerState
 import com.manjuan.android.audio.PoetryAudioPlayer
+import com.manjuan.android.BuildConfig
 import com.manjuan.android.data.*
 import com.manjuan.android.network.GuwendaoClient
 import com.manjuan.android.sync.WebDavSyncManager
@@ -1605,6 +1606,7 @@ fun MineTab(
                 Box(Modifier.weight(1f)) { userField() }
                 Box(Modifier.weight(1f)) { passwordField() }
             }
+            val actionModifier: Modifier = Modifier.weight(1f)
             if (compactWidth) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = {
@@ -1690,7 +1692,7 @@ fun MineTab(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text("应用更新", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.accent)
-            Text("当前版本：${com.manjuan.android.BuildConfig.VERSION_NAME}", fontSize = 12.sp, color = pal.inkMuted)
+            Text("当前版本：${BuildConfig.VERSION_NAME}", fontSize = 12.sp, color = pal.inkMuted)
             TextButton(enabled = !checkingUpdate, onClick = {
                 checkingUpdate = true
                 updateStatus = "正在检查更新..."
@@ -1698,7 +1700,7 @@ fun MineTab(
                     val result = syncMgr.checkLatestVersion("Bart222333/ManJuan")
                     updateStatus = result.fold(
                         onSuccess = { latest ->
-                            val current = com.manjuan.android.BuildConfig.VERSION_NAME
+                            val current = BuildConfig.VERSION_NAME
                             if (latest == "已是最新版本" || !isNewerVersion(latest, current)) "当前已是最新版本（$current）" else "发现新版本：$latest，请前往 GitHub Releases 下载"
                         },
                         onFailure = { "检查失败：${it.message ?: "请检查网络连接"}" }

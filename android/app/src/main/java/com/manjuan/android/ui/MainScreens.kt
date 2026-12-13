@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -1426,6 +1427,17 @@ fun ShelfTab(
 }
 
 /** 底部 Tab 4：我的（3 套书刻字体 + 9 套信纸 + WebDAV 同步 + 剪贴板备份 + 更新检查） */
+private fun isNewerVersion(latest: String, current: String): Boolean {
+    val latestParts = latest.removePrefix("v").split('.').map { it.toIntOrNull() ?: 0 }
+    val currentParts = current.removePrefix("v").split('.').map { it.toIntOrNull() ?: 0 }
+    for (index in 0 until maxOf(latestParts.size, currentParts.size)) {
+        val latestPart = latestParts.getOrElse(index) { 0 }
+        val currentPart = currentParts.getOrElse(index) { 0 }
+        if (latestPart != currentPart) return latestPart > currentPart
+    }
+    return false
+}
+
 @Composable
 fun MineTab(
     db: ManJuanDatabase,
@@ -1436,6 +1448,8 @@ fun MineTab(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val pal = paletteFor(settings.darkMode)
+    val configuration = LocalConfiguration.current
+    val compactWidth = configuration.screenWidthDp < 380
     val syncMgr = remember { WebDavSyncManager() }
     val stats = remember { db.getDatabaseStats() }
 
@@ -1443,14 +1457,19 @@ fun MineTab(
     var webDavUser by remember(settings.webDavUser) { mutableStateOf(settings.webDavUser) }
     var webDavPass by remember(settings.webDavPassword) { mutableStateOf(settings.webDavPassword) }
     var syncStatus by remember { mutableStateOf("") }
+    var updateStatus by remember { mutableStateOf("") }
+    var checkingUpdate by remember { mutableStateOf(false) }
 
-    Column(
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+      Column(
         modifier = Modifier
-            .fillMaxSize()
+            .widthIn(max = 640.dp)
+            .fillMaxWidth()
+            .align(Alignment.TopCenter)
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
+      ) {
         Text("漫卷 · 设置", fontFamily = fontFamily, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = pal.ink)
 
         // 1. 宣纸日间 / 墨韵夜间 + 字号
@@ -1561,23 +1580,51 @@ fun MineTab(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val userField: @Composable () -> Unit = {
                 OutlinedTextField(
                     value = webDavUser,
                     onValueChange = { webDavUser = it },
                     label = { Text("账号") },
                     singleLine = true,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.fillMaxWidth()
                 )
+            }
+            val passwordField: @Composable () -> Unit = {
                 OutlinedTextField(
                     value = webDavPass,
                     onValueChange = { webDavPass = it },
                     label = { Text("密码") },
                     singleLine = true,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (compactWidth) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                userField()
+                passwordField()
+            } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.weight(1f)) { userField() }
+                Box(Modifier.weight(1f)) { passwordField() }
+            }
+            if (compactWidth) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        onUpdateSettings(settings.copy(webDavUrl = webDavUrl, webDavUser = webDavUser, webDavPassword = webDavPass))
+                        scope.launch {
+                            syncStatus = "正在上传至 WebDAV..."
+                            val res = syncMgr.uploadJson(webDavUrl, webDavUser, webDavPass, db.exportUserDataJson())
+                            syncStatus = res.getOrElse { it.message ?: "上传失败" }
+                        }
+                    }, colors = ButtonDefaults.buttonColors(containerColor = pal.accent), modifier = Modifier.fillMaxWidth()) { Text("上传同步", fontSize = 12.sp) }
+                    OutlinedButton(onClick = {
+                        onUpdateSettings(settings.copy(webDavUrl = webDavUrl, webDavUser = webDavUser, webDavPassword = webDavPass))
+                        scope.launch {
+                            syncStatus = "正在从 WebDAV 拉取..."
+                            val res = syncMgr.downloadJson(webDavUrl, webDavUser, webDavPass)
+                            syncStatus = res.fold(onSuccess = { val (f, p) = db.importUserDataJson(it); "已同步合并：$f 条收藏、$p 条古籍进度" }, onFailure = { it.message ?: "拉取失败" })
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("拉取合并", color = pal.accent, fontSize = 12.sp) }
+                }
+            } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = {
                         onUpdateSettings(settings.copy(webDavUrl = webDavUrl, webDavUser = webDavUser, webDavPassword = webDavPass))
@@ -1588,7 +1635,7 @@ fun MineTab(
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = pal.accent),
-                    modifier = Modifier.weight(1f)
+                    modifier = actionModifier
                 ) { Text("上传同步", fontSize = 12.sp) }
                 OutlinedButton(
                     onClick = {
@@ -1605,7 +1652,7 @@ fun MineTab(
                             )
                         }
                     },
-                    modifier = Modifier.weight(1f)
+                    modifier = actionModifier
                 ) { Text("拉取合并", color = pal.accent, fontSize = 12.sp) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1634,6 +1681,32 @@ fun MineTab(
             if (syncStatus.isNotBlank()) {
                 Text(syncStatus, fontSize = 12.sp, color = pal.translateGreen)
             }
+        }
+
+        // 6. 检查应用更新
+        Column(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                .background(pal.card).border(1.dp, pal.cardBorder, RoundedCornerShape(14.dp)).padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text("应用更新", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.accent)
+            Text("当前版本：${com.manjuan.android.BuildConfig.VERSION_NAME}", fontSize = 12.sp, color = pal.inkMuted)
+            TextButton(enabled = !checkingUpdate, onClick = {
+                checkingUpdate = true
+                updateStatus = "正在检查更新..."
+                scope.launch {
+                    val result = syncMgr.checkLatestVersion("Bart222333/ManJuan")
+                    updateStatus = result.fold(
+                        onSuccess = { latest ->
+                            val current = com.manjuan.android.BuildConfig.VERSION_NAME
+                            if (latest == "已是最新版本" || !isNewerVersion(latest, current)) "当前已是最新版本（$current）" else "发现新版本：$latest，请前往 GitHub Releases 下载"
+                        },
+                        onFailure = { "检查失败：${it.message ?: "请检查网络连接"}" }
+                    )
+                    checkingUpdate = false
+                }
+            }) { Text(if (checkingUpdate) "正在检查…" else "检查更新", color = pal.accent) }
+            if (updateStatus.isNotBlank()) Text(updateStatus, fontSize = 12.sp, color = pal.inkMuted)
         }
 
         // 5. 本地离线库统计与小组件刷新
@@ -1728,5 +1801,6 @@ fun MineTab(
             }
         }
         Spacer(Modifier.height(24.dp))
+      }
     }
 }

@@ -743,7 +743,7 @@ struct PoemDetailView: View {
                 Spacer()
                 Button {
                     guard let p = poem else { return }
-                    if player.isPlaying && player.currentTrack?.id == p.id {
+                    if player.isPlaying {
                         player.togglePlayPause()
                     } else {
                         player.playTrack(AudioTrack(id: p.id, title: p.title, author: "\(p.dynasty)·\(p.author)", audioUrl: p.audioUrl, fallbackText: p.content))

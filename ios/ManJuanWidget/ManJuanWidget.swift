@@ -90,21 +90,28 @@ struct DailyQuoteWidgetView: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .clipped()
                     }
-                    VStack(spacing: 12) {
-                        Spacer()
+                    VStack(spacing: 8) {
+                        Spacer().frame(height: 6)
                         Text(entry.quote)
                             .font(WidgetFontLoader.font(for: entry.font, size: 17))
                             .foregroundColor(primaryInk)
                             .multilineTextAlignment(.center)
                             .lineSpacing(6)
                             .lineLimit(4)
-                        Text(entry.source)
-                            .font(WidgetFontLoader.font(for: entry.font, size: 12.5))
-                            .foregroundColor(secondaryInk)
-                            .lineLimit(1)
                         Spacer()
+                        HStack(spacing: 6) {
+                            RoundedRectangle(cornerRadius: 1)
+                                .fill(secondaryInk.opacity(0.75))
+                                .frame(width: 2.5, height: 10)
+                            Text(entry.source)
+                                .font(WidgetFontLoader.font(for: entry.font, size: 11.5))
+                                .foregroundColor(secondaryInk)
+                                .lineLimit(1)
+                            Spacer()
+                        }
                     }
                     .padding(.horizontal, 20)
+                    .padding(.vertical, 16)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             } else {

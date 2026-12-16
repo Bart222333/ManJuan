@@ -103,8 +103,11 @@ class MainActivity : ComponentActivity() {
                 fontFamily = fontFamily,
                 onBack = { activePoemId = null },
                 onPlayAudio = { track ->
-                    audioPlayer.playTrack(track)
-                    bottomTab = "listen"
+                    if (playerState.isPlaying) {
+                        audioPlayer.togglePlayPause()
+                    } else {
+                        audioPlayer.playTrack(track)
+                    }
                 },
                 onOpenAuthor = { aid, name ->
                     val found = db.getAuthors(query = name, limit = 1).firstOrNull()

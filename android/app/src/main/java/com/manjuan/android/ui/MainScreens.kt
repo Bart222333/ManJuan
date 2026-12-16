@@ -158,8 +158,14 @@ fun WenkuTab(
     val mingjuThemes = listOf("精选", "抒情", "四季", "山水", "励志", "哲理")
     var selectedMjTheme by remember { mutableStateOf("精选") }
     val mingjuList = remember(selectedMjTheme, searchQuery) {
-        if (searchQuery.isNotBlank()) db.searchMingju(searchQuery)
-        else db.getMingju(theme = selectedMjTheme, limit = 120)
+        if (searchQuery.isNotBlank()) {
+            db.searchMingju(searchQuery)
+        } else if (selectedMjTheme == "精选") {
+            db.getMingju(theme = null, limit = 120)
+        } else {
+            val themed = db.getMingju(theme = selectedMjTheme, limit = 120)
+            themed.ifEmpty { db.getMingju(theme = null, limit = 120) }
+        }
     }
 
     // 古籍四部

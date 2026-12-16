@@ -385,7 +385,8 @@ struct WenkuTabView: View {
                 case "名句":
                     VStack(spacing: 0) {
                         chipStrip(items: mjThemes, selected: $selectedMjTheme, pal: pal)
-                        let items = ManJuanDatabase.shared.getMingju(theme: selectedMjTheme, query: searchText.isEmpty ? nil : searchText)
+                        let rawItems = ManJuanDatabase.shared.getMingju(theme: selectedMjTheme == "精选" ? nil : selectedMjTheme, query: searchText.isEmpty ? nil : searchText)
+                        let items = (rawItems.isEmpty && searchText.isEmpty) ? ManJuanDatabase.shared.getMingju(theme: nil, query: nil) : rawItems
                         ScrollView {
                             LazyVStack(spacing: 10) {
                                 ForEach(items) { mj in
@@ -742,7 +743,11 @@ struct PoemDetailView: View {
                 Spacer()
                 Button {
                     guard let p = poem else { return }
-                    player.playTrack(AudioTrack(id: p.id, title: p.title, author: "\(p.dynasty)·\(p.author)", audioUrl: p.audioUrl, fallbackText: p.content))
+                    if player.isPlaying && player.currentTrack?.id == p.id {
+                        player.togglePlayPause()
+                    } else {
+                        player.playTrack(AudioTrack(id: p.id, title: p.title, author: "\(p.dynasty)·\(p.author)", audioUrl: p.audioUrl, fallbackText: p.content))
+                    }
                 } label: { Image(systemName: "headphones").foregroundColor(pal.accent) }
                 Button {
                     guard let p = poem else { return }
@@ -848,12 +853,12 @@ struct PoemDetailView: View {
                         .overlay(RoundedRectangle(cornerRadius: 16).stroke(pal.cardBorder, lineWidth: 1))
                         .cornerRadius(16)
 
-                        if showYi && !p.translation.isEmpty {
-                            section("白话译文", p.translation, pal.translateGreen, pal)
-                                .transition(.opacity.combined(with: .move(edge: .top)))
-                        }
                         if showZhu && !p.annotation.isEmpty {
                             section("词语注释", p.annotation, pal.noteAmber, pal)
+                                .transition(.opacity.combined(with: .move(edge: .top)))
+                        }
+                        if showYi && !p.translation.isEmpty {
+                            section("白话译文", p.translation, pal.translateGreen, pal)
                                 .transition(.opacity.combined(with: .move(edge: .top)))
                         }
                         if showShang && !p.background.isEmpty {

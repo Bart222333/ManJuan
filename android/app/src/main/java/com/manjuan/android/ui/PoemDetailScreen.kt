@@ -6,6 +6,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -122,7 +124,24 @@ fun PoemDetailScreen(
     }
 
     PaperScaffoldBackground(paper = settings.paper, darkMode = settings.darkMode) {
-        Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .pointerInput(Unit) {
+                    var totalDrag = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { totalDrag = 0f },
+                        onHorizontalDrag = { _, dragAmount -> totalDrag += dragAmount },
+                        onDragEnd = {
+                            if (kotlin.math.abs(totalDrag) > 120f) {
+                                onBack()
+                            }
+                        }
+                    )
+                }
+        ) {
             // 顶栏
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
@@ -313,43 +332,21 @@ fun PoemDetailScreen(
                                 onLookup = { triggerZiciLookup(it) }
                             )
                         }
-
-                        if (p.appreciationAudioUrl.isNotBlank()) {
-                            Spacer(Modifier.height(12.dp))
-                            OutlinedButton(
-                                onClick = {
-                                    onPlayAudio(
-                                        AudioTrack(
-                                            id = "${p.id}_app",
-                                            title = "${p.title} · 赏析精讲",
-                                            author = p.author,
-                                            audioUrl = p.appreciationAudioUrl,
-                                            fallbackText = p.appreciation
-                                        )
-                                    )
-                                },
-                                border = BorderStroke(1.dp, pal.accent.copy(alpha = 0.5f))
-                            ) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = pal.accent, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("听赏析精讲", color = pal.accent, fontSize = 12.sp)
-                            }
-                        }
                     }
 
-                    AnimatedVisibility(
-                        visible = showYi && p.translation.isNotBlank(),
-                        enter = fadeIn() + expandVertically(),
-                        exit = fadeOut() + shrinkVertically()
-                    ) {
-                        SectionCard("白话译文", p.translation, pal.translateGreen, fontFamily, settings.fontSizeSp - 2, pal)
-                    }
                     AnimatedVisibility(
                         visible = showZhu && p.annotation.isNotBlank(),
                         enter = fadeIn() + expandVertically(),
                         exit = fadeOut() + shrinkVertically()
                     ) {
                         SectionCard("词语注释", p.annotation, pal.noteAmber, fontFamily, settings.fontSizeSp - 3, pal)
+                    }
+                    AnimatedVisibility(
+                        visible = showYi && p.translation.isNotBlank(),
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
+                        SectionCard("白话译文", p.translation, pal.translateGreen, fontFamily, settings.fontSizeSp - 2, pal)
                     }
                     AnimatedVisibility(
                         visible = showShang && p.background.isNotBlank(),
